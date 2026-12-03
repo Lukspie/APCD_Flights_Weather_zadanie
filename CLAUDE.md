@@ -35,7 +35,7 @@ Na začiatku sa opýtaj, ktorá osoba (A, B, C) s tebou pracuje, a drž sa jej v
 | Bod | Čo | Hodnota |
 | --- | --- | --- |
 | K1 | Obdobie dát (od–do) | 2018-01-01 až 2018-12-31 UTC (potvrdené; lety sú iba za 2018) |
-| K2 | URL repa | [DOPLŇ – K2] – repo zatiaľ neexistuje; plán: GitHub účet `Lukspie`, repo `APCD_Flights_Weather_zadanie` (URL doplniť po vytvorení) |
+| K2 | URL repa | https://github.com/Lukspie/APCD_Flights_Weather_zadanie.git (potvrdené) |
 | K3 | Názvy raw súborov (lety, počasie) | data/raw/2018_flights_on_time.csv, data/raw/WeatherEvents_Jan2016-Dec2022.csv, data/raw/airports_lookup.csv (potvrdené) |
 
 ## Spoločné pravidlá

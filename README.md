@@ -23,7 +23,7 @@ SHA256: [DOPLŇ alebo zmaž]
 | Bod | Čo | Hodnota | Potvrdené |
 | --- | --- | --- | --- |
 | K1 | Obdobie dát | 2018-01-01 až 2018-12-31 UTC (lety sú iba za 2018, počasie 2016–2022 → prienik 2018) | [x] |
-| K2 | URL repa | [DOPLŇ] – zatiaľ iba lokálne repo; plán: `github.com/Lukspie/APCD_Flights_Weather_zadanie` | [ ] |
+| K2 | URL repa | https://github.com/Lukspie/APCD_Flights_Weather_zadanie.git | [x] |
 | K3 | Názvy raw súborov | `data/raw/2018_flights_on_time.csv` (BTS On-Time, 3,25 GB), `data/raw/WeatherEvents_Jan2016-Dec2022.csv` (udalosti počasia, 1,1 GB), `data/raw/airports_lookup.csv`; zdroj: Downloads\Flights.zip, Downloads\WeatherEvents_Jan2016-Dec2022.csv.zip | [x] |
 
 ## Overené predpoklady (!)
