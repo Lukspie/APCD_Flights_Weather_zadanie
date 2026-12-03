@@ -1,0 +1,26 @@
+# Projekt beží na Pythone 3.11.x (pravidlo 13), vo venv.
+# Verzie sú presne pripnuté podľa prostredia osoby A (pip show). Mení ich iba A –
+# kto potrebuje nový balík alebo inú verziu, napíše A.
+#
+#   python -m venv .venv
+#   pip install -r requirements.txt
+
+numpy==1.26.4
+pandas==3.0.3
+scipy==1.17.1
+scikit-posthocs==0.18.0      # Dunn post-hoc test (A)
+pyarrow==26.0.1              # rýchle čítanie CSV, parquet medzivýsledky (A)
+matplotlib==3.11.2
+seaborn==0.13.2
+notebook==7.6.5
+
+# torch: verzia musí byť u všetkých rovnaká (2.5.1). CUDA build si každý inštaluje
+# podľa svojej GPU z https://pytorch.org (cu121, cu124 alebo cpu), napr.:
+#   pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+#   pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1
+
+# --- doplní A po nahlásení od B ---------------------------------------------------
+# B nainštaluje verzie kompatibilné s torch 2.5.1, nahlási ich A a A ich tu pripne.
+# torch_geometric==
+# torch_geometric_temporal==

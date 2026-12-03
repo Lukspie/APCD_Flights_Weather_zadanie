@@ -1,0 +1,35 @@
+# dáta mimo gitu (pravidlo 14)
+data/raw/*
+!data/raw/.gitkeep
+data/dummy/
+*.zip
+*.parquet
+
+# ak sú spracované dáta > 50 MB a idú cez disk, odkomentuj:
+# data/processed/*.npy
+
+# modely a checkpointy
+*.pt
+*.pth
+*.ckpt
+checkpoints/
+runs/
+lightning_logs/
+
+# python / jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# tajomstvá a lokálne nastavenia
+.env
+*.key
+.claude/settings.local.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
