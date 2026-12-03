@@ -84,6 +84,17 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Prečo / dôkaz: CRSArrTime má dátum dňa odletu (nočné lety by sa zaradili o 24 h skôr); 84,2 % príletov (z 948 412) je z letísk mimo našich 6, ktorých časové pásmo nepoznáme, takže vzorec „odlet v UTC + CRSElapsedTime" sa na ne nedá použiť priamo. Alternatíva (pásmo zo súradníc cez timezonefinder) by pridala závislosť.
 - Dopad: pravidlo 4 (avg_arr_delay), `src/prepare_data.py`.
 
+### [Obmedzenie] Nekonzistentné plánované časy v BTS dátach
+- Dátum, autor: 2026-12-03, A
+- Čo: 79 z 975 024 príletov na naše letiská (39 lietaných) má CRSDepTime, CRSArrTime a CRSElapsedTime vo vzájomnom rozpore, napr. CRSElapsedTime −60 min a 434 min pri ORD→LGA, ktorý bežne trvá ~130 min, alebo LGA→DTW s príletom 09:51 pri odlete 15:00. Tieto lety sú vynechané z avg_arr_delay, odlety ani y sa nemenia. Cieľová premenná y sa počíta iba z odletov (CRSDepTime, DepDelay), takže ju vynechanie neovplyvňuje.
+- Prečo / dôkaz: konzistentný let má zvyšok (prílet − odlet v naivnom lokálnom čase − CRSElapsedTime) rovný rozdielu časových pásiem: celé hodiny v rozsahu −3..+7 h a zároveň najčastejší zvyšok dvojice (Origin, Dest, letný čas pri odlete, letný čas pri prílete). Kontrola nepoužíva pásmo letiska odletu, takže overenie nie je kruhové: na letoch medzi našimi 6 letiskami je 10 nezhôd zo 155 042 (7 zrušených alebo odklonených), všetkých 10 kontrola označí ako nekonzistentné a na 155 032 konzistentných je zhoda s „odlet v UTC + CRSElapsedTime" 100 % (notebook 01, bod 2a). Samotná kontrola na celé hodiny by našla iba 39 záznamov (29 lietaných) a prepustila by 4 lety s chybou presne 60 min (napr. ORD→LGA s CRSElapsedTime 70 min). Medzi 79 je aj 1 odklonený let bez CRSElapsedTime.
+- Dopad: 39 lietaných príletov (0,004 %) mimo avg_arr_delay.
+- Na obhajobu: sú to chyby v zdrojových dátach. Pri nekonzistentnom zázname nevieme, ktorý z troch časov je zlý, preto ho radšej vynecháme.
+
+### [Rozhodnutie] Nejednoznačný čas príletu pri konci letného času
+- Dátum, autor: 2026-12-03, A
+- Čo: prílet v hodine 01:00–01:59 dňa 2018-11-04 sa berie ako letný čas (prvý výskyt). Týka sa 1 letu (ORD→BOS 2018-11-03 22:05 CDT, 134 min), správnosť potvrdená cez odlet v UTC + CRSElapsedTime (01:19 EDT). Pri odletoch sa nejednoznačný alebo neexistujúci čas nepripúšťa (výpočet sa zastaví); v 2018 nenastal.
+
 ### [Rozhodnutie] Letové príznaky orezané ako y, hodina bez príletov = 0
 - Dátum, autor: 2026-12-03, A
 - Čo: avg_dep_delay a avg_arr_delay sú orezané na [−30, 300] rovnako ako y. Hodina bez odletov má avg_dep_delay = 0, hodina bez príletov avg_arr_delay = 0.
