@@ -230,6 +230,15 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Čo: z 391 letisko-hodín so snehom a odletmi v teste je 346 (89 %) z CLE, DTW a ORD, kde má sneh menší vplyv (medián +4,9, +7,6, +13,1 min); východné pobrežie iba 45 h. Snehová búrka ORD 25.–26. 11. (548 zrušených 26. 11.) dáva len 11 hodín so snehom a odletmi.
 - Dopad: MAE modelov pri snehu v teste opisuje hlavne sneh na západných letiskách (podobne ako Hmla ≈ DTW).
 
+### [Rozhodnutie] Hypotézy o modeloch stanovené pred výsledkami
+- Dátum, autor: 2026-12-04, A
+- Čo: pred tým, ako B alebo C odovzdali predikcie (v `origin` ešte neexistujú vetvy `gconvgru` ani `convlstm`), stanovujeme tieto hypotézy pre porovnanie na teste (primárne metriky, y_mask = 1):
+  - H1: GConvGRU bude mať voči ConvLSTM väčšiu výhodu na PHL, LGA, BOS než na ORD, DTW, CLE (silná priestorová väzba v koridore PHL–LGA–BOS, notebook 02, časť 5).
+  - H2: zlepšenie modelov oproti persistence bude najväčšie pri Sneh a Dazd_silny (najvyššia chyba persistence, 15–17 min).
+  - H3: hourmean bude v teste nadhodnocovať (ME > 0) a pri modeloch sledujeme to isté (posun úrovne train → test).
+- Prečo: hypotézy zapísané pred výsledkami chránia pred tým, aby sme si vysvetlenie vybrali až podľa toho, čo vyjde. Commit s týmto zápisom predchádza v histórii predikciám B a C.
+- Dopad: notebook 03 (porovnanie modelov) testuje každú hypotézu zvlášť; výsledok (potvrdená / nepotvrdená) zapíšeme bez úpravy hypotéz.
+
 ---
 
 ## B – GConvGRU
