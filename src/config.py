@@ -97,7 +97,7 @@ Y_CLIP = (-30.0, 300.0)   # overené: p99,9 hodinových priemerov 244 min, minim
 WINDOW = 12               # hodiny vstupu (t-11..t)
 HORIZONS = [1]            # [1, 3] ak sa robí aj t+3
 SPLIT_RATIOS = (0.70, 0.15, 0.15)
-MIN_TEST_SAMPLES_PER_CATEGORY = 50  # (!) letisko-hodiny s y_mask = 1, definitívne po spracovaní
+MIN_TEST_SAMPLES_PER_CATEGORY = 50  # letisko-hodiny s y_mask = 1; overené na data v1: najmenej Dazd_silny 144
 SEED = 42
 PATIENCE = 10
 MAX_TUNING_CONFIGS = 20

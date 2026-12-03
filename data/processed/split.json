@@ -1,0 +1,15 @@
+{
+  "train": [
+    0,
+    6127
+  ],
+  "val": [
+    6127,
+    7440
+  ],
+  "test": [
+    7440,
+    8754
+  ],
+  "note": "polootvoren\u00e9 intervaly [od, do) nad indexmi timestamps.csv"
+}

@@ -8,15 +8,15 @@ Rozhodnutia, obmedzenia a otázky na obhajobu: [`docs/rozhodnutia_a_obmedzenia.m
 
 ## Stav dát
 
-**Stav:** NOT READY – data v0
-<!-- Keď prejde gate (prompts/prompt_A.md, sekcia Kontrola pripravenosti), zmeň na: READY – data v1 (YYYY-MM-DD) -->
+**Stav:** READY – data v1 (2026-12-03)
+<!-- Nová verzia dát: zvýš vX tu aj v meta.json (data_version), pridaj riadok do tabuľky a prejdi gate znova. -->
 
 | Verzia | Dátum | Čo sa zmenilo | B a C musia pretrénovať? |
 | --- | --- | --- | --- |
 | v0 | – | iba štruktúra repa, žiadne dáta | – |
+| v1 | 2026-12-03 | prvé skutočné dáta: 2018-01-01 06:00 až 2018-12-31 23:00 UTC (T = 8754) × 6 letísk, F = 13 príznakov (z-score z train), y orezané na [−30, 300] + `y_mask`, split 70/15/15 (test od 2018-11-07 06:00 UTC), `weather_labels.csv`; `check_processed.py` bez FAIL a bez WARN | áno – B a C trénujú na v1 (dovtedy iba dummy dáta) |
 
-Odkaz na dáta mimo gitu (ak sú > 50 MB): [DOPLŇ alebo zmaž]
-SHA256: [DOPLŇ alebo zmaž]
+Dáta sú priamo v gite v `data/processed/` (7 súborov, spolu ~5 MB, najväčší `X.npy` 2,6 MB) – odkaz na disk, Git LFS ani SHA256 netreba.
 
 ## Kontrolné body
 
@@ -32,7 +32,7 @@ SHA256: [DOPLŇ alebo zmaž]
 | --- | --- | --- | --- |
 | 3 | Orezanie y na [-30, 300] min; hodiny bez odletov | Hodinové priemery DepDelay (38 759 letisko-hodín s letmi, 2018): p0,1 −14, p1 −8, medián 4,8, p99 122, p99,9 244 min, min −25, max 1020. Mimo [−30, 300] je 20 hodín (0,05 %), všetky nad 300 (9 z nich má 1–2 lety). Hodiny s n_flights = 0: ORD 24 %, DTW 26 %, CLE 32 %, PHL 27 %, LGA 26 %, BOS 22 %; takmer všetky lokálne 23:00–04:59 (cez deň < 1 %). 130 nulových hodín malo naplánované lety, všetky zrušené (snehové búrky, napr. 2018-01-04, 2018-03-02, 2018-03-13, 2018-03-21). Lety sú od 1. 1. 2018 lokálneho času -> 00:00–05:59 UTC 1. 1. by boli falošné nuly. | ÁNO – potvrdené: hranice [−30, 300] ponechané; pridaná `y_mask` (pravidlá 3, 9, 10, 11), rad od 2018-01-01 06:00 UTC (pravidlo 2) |
 | 4 | Stĺpce príznakov existujú (teplota, vietor, viditeľnosť, zrážky) | NIE. Počasie sú udalosti: Type (Rain, Snow, Fog, Storm, Hail, Cold, Precipitation), Severity, StartTime(UTC), EndTime(UTC), Precipitation(in), AirportCode (KORD…). Teplota, vietor ani viditeľnosť nie sú. | ÁNO – potvrdené, pravidlo prepísané (CLAUDE.md, config.py) |
-| 6 | Každá kategória počasia (okrem `Ine`) má v teste ≥ 50 vzoriek | Rad 2018-01-01 06:00 až 2018-12-31 23:00 UTC (T = 8754), test 70/15/15 začína 2018-11-07 06:00 UTC (1314 h). Odhad z raw dát, letisko-hodiny všetky / s y_mask = 1: Sneh 542 / 391, Hmla 330 / 256, Dazd_silny 187 / 144, Dazd_slaby 740 / 524, Bez_javov 6078 / 4534, Ine 7 / 6. | Splnené na odhade (min. 144); definitívne po spracovaní cez `check_processed.py` (ráta y_mask = 1). Okná: cieľ v danej časti, vstup smie siahať do predchádzajúcej – potvrdené |
+| 6 | Každá kategória počasia (okrem `Ine`) má v teste ≥ 50 vzoriek | Rad 2018-01-01 06:00 až 2018-12-31 23:00 UTC (T = 8754), test 70/15/15 začína 2018-11-07 06:00 UTC (1314 h). Odhad z raw dát, letisko-hodiny všetky / s y_mask = 1: Sneh 542 / 391, Hmla 330 / 256, Dazd_silny 187 / 144, Dazd_slaby 740 / 524, Bez_javov 6078 / 4534, Ine 7 / 6. | Overené na data v1 (`check_processed.py`, y_mask = 1): Sneh 391, Hmla 256, Dazd_silny 144, Dazd_slaby 524, Bez_javov 4534, Ine 6 (iba informatívne) – najmenej Dazd_silny 144 ≥ 50, delenie 70/15/15 ponechané. Okná: cieľ v danej časti, vstup smie siahať do predchádzajúcej – potvrdené |
 | 7 | Búrka a sneh sa dajú rozpoznať, jednotky viditeľnosti a vetra, prahy | Kategórie sú priamo v stĺpci Type, prahy netreba. Storm za 2018 na 6 letiskách iba 13 udalostí, Hail 16, Cold 4 – na porovnanie príliš málo. Udalosť trvá medián 1 h (max 56 h). | ÁNO – potvrdené, pravidlo prepísané (CLAUDE.md, config.py) |
 | 8 | Súradnice letísk v `src/config.py` | Nahradené hodnotami z `data/raw/airports_lookup.csv` | nie |
 
