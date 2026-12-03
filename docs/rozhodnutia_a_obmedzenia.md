@@ -213,6 +213,23 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Čo: júl–august 16–19 min pri 11–14 % letisko-hodín s počasím (notebook 02, časť 4).
 - Na obhajobu: hypotézy – letné búrky sú v datasete zachytené len čiastočne (Storm iba 13 udalostí za rok na 6 letiskách) alebo sú inde na trase, a letný objem prevádzky. Z našich dát sa to rozlíšiť nedá.
 
+### [Rozhodnutie] Najsilnejší dopad počasia je rušenie letov
+- Dátum, autor: 2026-12-04, A
+- Čo: pri snehu je zrušených 12,7 % plánovaných odletov (bez javov 1,5 %, ≈ 8×), LGA 47,4 %, PHL 33,8 %, BOS 23,5 %; CLE 4,2 % a DTW 3,2 %. Silný dážď 8,1 %, hmla 4,4 %. Aerolinky pripisujú počasiu (kód B) 76 % zrušení pri snehu, 72 % pri hmle, 47–48 % pri daždi (rovnako ako bez javov).
+- Prečo / dôkaz: notebook 02, časť 7, `results/eda/cancellations.csv`, `results/eda/cancel_top_days.csv`.
+- Na obhajobu: modely predpovedajú meškanie uskutočnených letov; rušenie je samostatný (a väčší) dopad, ktorý ukazujeme v notebooku 02, časť 7.
+
+### [Obmedzenie] Kategórie z letiska odletu nezachytia asi polovicu vplyvu počasia
+- Dátum, autor: 2026-12-04, A
+- Čo: 48 % minút WeatherDelay pripadá na hodiny „Bez javov“ a 46 % zrušení v týchto hodinách má kód B (počasie). NASDelay je v každej kategórii väčší ako WeatherDelay (sneh 11,6 vs 4,4 min na let).
+- Prečo / dôkaz: notebook 02, časti 7 a 8, `results/eda/weatherdelay_by_weather.csv`.
+- Dopad: náš dataset popisuje počasie iba na letisku odletu; počasie na cieli, na trase a vietor chýbajú.
+
+### [Obmedzenie] Kategória Sneh v teste sú prevažne západné letiská
+- Dátum, autor: 2026-12-04, A
+- Čo: z 391 letisko-hodín so snehom a odletmi v teste je 346 (89 %) z CLE, DTW a ORD, kde má sneh menší vplyv (medián +4,9, +7,6, +13,1 min); východné pobrežie iba 45 h. Snehová búrka ORD 25.–26. 11. (548 zrušených 26. 11.) dáva len 11 hodín so snehom a odletmi.
+- Dopad: MAE modelov pri snehu v teste opisuje hlavne sneh na západných letiskách (podobne ako Hmla ≈ DTW).
+
 ---
 
 ## B – GConvGRU
