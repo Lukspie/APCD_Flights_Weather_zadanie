@@ -191,6 +191,28 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Hypotézy a ich overenie (časť 4): sneh ráno – čiastočne potvrdené, sneh je najčastejší 5–8 h (4,8–4,9 % hodín oproti 2,8–3,4 % popoludní), odmrazovanie sa z dát overiť nedá; silný dážď večer ako letné búrky – nepotvrdené, silný dážď nie je sústredený v lete (jún–august 1,8–2,3 %, maximum november 3,4 %) a podľa hodiny je rozložený takmer rovnomerne (17–20 h 2,4–2,5 % oproti 1,6–1,7 % na obed). Večerný absolútny dopad dažďa teda vysvetľuje skôr hromadenie meškaní počas dňa.
 - Dopad: závery z denného profilu čítať spolu s heatmapou podľa letísk a s tabuľkou pomerov (`results/eda/daily_profile_contrast.csv`).
 
+### [Obmedzenie] Rozdielna úroveň meškania v train a v teste (sezónnosť)
+- Dátum, autor: 2026-12-04, A
+- Čo: train obsahuje letný vrchol meškania (júl–august 16–19 min), test je november–december (12,2 a 7,7 min). Priemer y v hodinách s odletmi: train 13,4 min, val 7,5 min, test 10,2 min (medián 5,5 / 2,6 / 3,9).
+- Dopad: modely naučené na vyššej úrovni môžu v teste meškanie nadhodnocovať; persistence je voči tomu odolná. `evaluate.py` preto uvádza aj ME = priemer (y_pred − y_true) ako doplnok k MAE a RMSE (pravidlo 9 sa nemení).
+
+### [Rozhodnutie] Priestorová väzba meškaní v koridore PHL–LGA–BOS
+- Dátum, autor: 2026-12-04, A
+- Čo: V koridore PHL–LGA–BOS je silná priestorová väzba meškaní, ktorá trvá aj vtedy, keď na cieľovom letisku nie je zlé počasie (LGA → PHL 0,54 vs 0,38 pri posune 0 h, 0,44 vs 0,25 pri 6 h). Nie je to teda iba spoločný front počasia. Smer šírenia z dát neurčíme – krivky A→B a B→A sú takmer symetrické – a väzba môže pochádzať aj zo spoločného preťaženého vzdušného priestoru severovýchodu. Na západe (ORD–DTW–CLE) a cez CLE–PHL efekt nie je.
+- Prečo / dôkaz: notebook 02, časť 5, `results/eda/xcorr_route.csv`; n pri podmienke „zlé iba na zdroji“ 278–1084.
+- Na obhajobu: argument pre graf s váhami hrán (blízke letiská sa ovplyvňujú viac); zároveň platí obmedzenie „krížová korelácia nie je dôkaz príčinného šírenia“.
+
+### [Obmedzenie] Počasie vysvetľuje len malú časť variability hodinového meškania
+- Dátum, autor: 2026-12-04, A
+- Čo: Kruskal-Wallis na hodinách: ε² = 0,028 spolu (CLE 0,007 – ORD 0,061), všetky letiská p < 0,001. Na denných priemeroch sa robustne líši iba „počasie vs bez javov“ (sneh, silný a slabý dážď p < 0,001, hmla p = 0,90); typy počasia navzájom väčšinou nie (napr. sneh vs silný dážď p = 0,32).
+- Obmedzenie robustnosti: pri pravidle „prevládajúce počasie dňa“ sú denné skupiny malé (spolu Dazd_silny 11 dní, Hmla 23, Sneh 72; na jednotlivých letiskách iba 2–4 kategórie). Iné denné pravidlo sme vedome nepridali – pravidlá vymýšľané po pohľade na výsledky by boli riziko výberu „toho, čo vyjde“.
+- Na obhajobu: typ počasia vysvetľuje ~3 % variability hodinového meškania, zvyšok je čas dňa, hromadenie meškaní a prevádzka – preto modely dostávajú aj meškanie z predchádzajúcich hodín a persistence je silná.
+
+### [Otázka] Prečo je v lete najviac meškaní, hoci zaznamenaného počasia je najmenej?
+- Dátum, autor: 2026-12-04, A
+- Čo: júl–august 16–19 min pri 11–14 % letisko-hodín s počasím (notebook 02, časť 4).
+- Na obhajobu: hypotézy – letné búrky sú v datasete zachytené len čiastočne (Storm iba 13 udalostí za rok na 6 letiskách) alebo sú inde na trase, a letný objem prevádzky. Z našich dát sa to rozlíšiť nedá.
+
 ---
 
 ## B – GConvGRU
