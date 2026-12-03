@@ -54,12 +54,14 @@ n = 391) a silnom daždi (16,74 min, n = 144), kde je chyba najvyššia. Podrobn
 data/raw/          raw datasety (NIE sú v gite)
 data/processed/    spoločné súbory podľa pravidla 10 (zapisuje iba A)
 data/dummy/        náhodné dáta na testovanie (NIE sú v gite)
-notebooks/         01_data_prep, 02_eda_weather (A)
+notebooks/         01_data_prep, 02_eda_weather, 03_model_comparison (A)
 docs/rozhodnutia_a_obmedzenia.md   zápisník rozhodnutí, obmedzení a otázok na obhajobu (pravidlo 15)
 src/config.py      konštanty z pravidiel (letiská, graf, príznaky, prahy)
 src/check_processed.py   automatická kontrola formátu dát (gate)
 src/check_env.py         vstupná kontrola prostredia, gitu a stavu dát (B, C; A pred READY)
 src/prepare_data.py      spracovanie raw dát do data/processed/ (volá ho notebook 01)
+src/weather_analysis.py  analýza vplyvu počasia (notebook 02)
+src/model_comparison.py  porovnanie modelov, hypotézy H1–H3 (notebook 03)
 src/make_dummy_data.py   náhodné dáta v správnom formáte
 src/evaluate.py    metriky podľa počasia + baselines + Wilcoxon
 src/gconvgru.py, src/train_gconvgru.py   (B)

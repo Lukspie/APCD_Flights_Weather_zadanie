@@ -1,0 +1,5 @@
+,primárne (y_mask = 1),primárne (y_mask = 1),primárne (y_mask = 1),primárne (y_mask = 1),všetky hodiny,všetky hodiny,všetky hodiny,všetky hodiny
+,n,MAE,RMSE,ME,n,MAE,RMSE,ME
+model,,,,,,,,
+persistence,5855.0,9.9143,18.9764,-0.7847,7884.0,8.1721,17.9208,-0.0067
+hourmean,5855.0,13.8112,23.2802,3.163,7884.0,14.6049,22.4317,6.697

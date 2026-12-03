@@ -75,9 +75,9 @@ def save_fig(fig, name: str) -> Path:
     return path
 
 
-def save_table(df: pd.DataFrame, name: str) -> Path:
-    EDA.mkdir(parents=True, exist_ok=True)
-    path = EDA / f"{name}.csv"
+def save_table(df: pd.DataFrame, name: str, folder: Path = EDA) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{name}.csv"
     df.round(4).to_csv(path)
     return path
 
