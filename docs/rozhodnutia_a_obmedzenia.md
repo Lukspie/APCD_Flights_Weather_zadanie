@@ -149,6 +149,29 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Čo: stĺpec WeatherDelay vypĺňajú aerolinky samy a časť meškania spôsobeného počasím vykazujú pod NASDelay alebo LateAircraftDelay.
 - Dopad: v analýze ho používame ako doplnkový pohľad, nie ako presnú mieru vplyvu počasia.
 
+### [Rozhodnutie] Baselines: laťka pre modely je persistence (MAE 9,91 min)
+- Dátum, autor: 2026-12-03, A
+- Čo: na teste (y_mask = 1, 5855 letisko-hodín) má persistence MAE 9,91 / RMSE 18,98 min, hourmean 13,81 / 23,28 min. Persistence je lepšia vo všetkých kategóriách s dostatkom vzoriek okrem Dazd_silny (Wilcoxon p = 0,64) a na všetkých letiskách okrem CLE (14,69 vs 14,02).
+- Prečo / dôkaz: `python src/evaluate.py --baselines`, tabuľky v `results/eval/`.
+- Dopad: GConvGRU a ConvLSTM musia porážať hlavne persistence; chyba je najvyššia pri snehu (15,05 min) a silnom daždi (16,74 min).
+- Na obhajobu: meškania sú silne autokorelované, preto je „posledná hodnota“ ťažko poraziteľná; prínos modelov treba ukázať hlavne pri zmene počasia.
+
+### [Rozhodnutie] EDA počasia na celom roku 2018
+- Dátum, autor: 2026-12-03, A
+- Čo: notebook 02 opisuje vplyv počasia na celom roku 2018 (otázka zadania), ale z EDA nerobíme rozhodnutia o modeloch (príznaky, hyperparametre), aby sa do nich nedostala informácia z testu.
+- Na obhajobu: analýza vplyvu a porovnanie modelov sú oddelené; modely sa ladia iba podľa val.
+
+### [Obmedzenie] WeatherDelay iba pri prílete s meškaním ≥ 15 min
+- Dátum, autor: 2026-12-03, A
+- Čo: WeatherDelay je vyplnené iba pri ArrDelay ≥ 15 (21,3 % lietaných letov), WeatherDelay > 0 má 1,47 % letov. Je to príčina meškania príletu, my modelujeme odlety. NaN berieme ako 0 a let priraďujeme k letisku a hodine odletu.
+- Dopad: porovnanie s našimi kategóriami je iba doplnkové (notebook 02, časť 8).
+
+### [Obmedzenie] Krížová korelácia nie je dôkaz príčinného šírenia
+- Dátum, autor: 2026-12-03, A
+- Čo: súčasné meškanie susedných letísk môže mať spoločnú príčinu (rovnaký front počasia). Posun > 0 h naznačuje šírenie, ale nedokazuje ho. Hodinové testy sú ovplyvnené autokoreláciou.
+- Čiastočné riešenie: tretia krivka berie iba hodiny so zlým počasím na letisku-zdroji a s kategóriou Bez_javov na cieli v tom istom čase. Ak sa meškanie prenesie aj vtedy, ide skôr o šírenie po trase (lietadlá, posádky, regulácia toku) než o spoločný front. Stále to nevylučuje počasie, ktoré dataset na cieli nezaznamenal (napr. vietor), a pri malom n je odhad neistý.
+- Dopad: v správe hovoríme o „súvislosti s posunom“, nie o dokázanom šírení.
+
 ---
 
 ## B – GConvGRU

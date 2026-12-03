@@ -18,6 +18,18 @@ Rozhodnutia, obmedzenia a otázky na obhajobu: [`docs/rozhodnutia_a_obmedzenia.m
 
 Dáta sú priamo v gite v `data/processed/` (7 súborov, spolu ~5 MB, najväčší `X.npy` 2,6 MB) – odkaz na disk, Git LFS ani SHA256 netreba.
 
+## Baselines – laťka pre modely (data v1, test)
+
+`python src/evaluate.py --baselines`, primárne metriky (y_mask = 1, 5855 letisko-hodín):
+
+| model | MAE | RMSE |
+| --- | --- | --- |
+| **persistence** (y_t+1 = y_t) | **9,91** | **18,98** |
+| hourmean (letisko × lokálna hodina z train) | 13,81 | 23,28 |
+
+**Laťka: persistence MAE 9,91 min.** GConvGRU a ConvLSTM ju majú porážať, hlavne pri snehu (persistence 15,05 min,
+n = 391) a silnom daždi (16,74 min, n = 144), kde je chyba najvyššia. Podrobné tabuľky (aj `_all_hours`) sú v `results/eval/`.
+
 ## Kontrolné body
 
 | Bod | Čo | Hodnota | Potvrdené |

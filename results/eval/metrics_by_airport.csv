@@ -1,0 +1,13 @@
+airport,model,n,MAE,RMSE
+BOS,hourmean,1041.0,14.021,19.648
+BOS,persistence,1041.0,9.949,15.819
+CLE,hourmean,923.0,14.016,22.354
+CLE,persistence,923.0,14.691,26.47
+DTW,hourmean,974.0,10.607,15.375
+DTW,persistence,974.0,8.842,16.808
+LGA,hourmean,985.0,17.616,30.766
+LGA,persistence,985.0,9.352,21.816
+ORD,hourmean,986.0,13.349,29.02
+ORD,persistence,986.0,7.411,15.323
+PHL,hourmean,946.0,13.2,18.31
+PHL,persistence,946.0,9.514,15.448
