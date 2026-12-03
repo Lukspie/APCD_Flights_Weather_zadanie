@@ -183,7 +183,7 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Dátum, autor: 2026-12-03, A
 - Čo: pri spojení letísk je medián meškania pri hmle −0,2 min oproti Bez javov, lebo 607 z 1081 hodín s hmlou a odletmi je na DTW, kde je vplyv −1,1 min; na BOS je +8,5 min, na ORD +1,5 min.
 - Prečo / dôkaz (notebook 02, časť 2): hmla na DTW je častá (771 h, 84 % Moderate, najviac v decembri – 168 h) a najmä ráno a dopoludnia (5–8 h 30 %, 9–12 h 27 % hodín). Prevádzka pri nej nie je menšia (medián n_flights 18, rovnako ako bez javov) a ranný podiel (38 % hodín s odletmi) je podobný ako na ostatných letiskách (33–40 %), takže denná doba ani objem letov výnimočnosť DTW nevysvetľujú.
-- Na obhajobu: efekt počasia závisí od letiska. Na DTW hmla zrejme zriedka obmedzí kapacitu (možné vysvetlenia – prevažne stredná intenzita, vybavenie letiska na lety podľa prístrojov – sú hypotézy, z našich dát sa overiť nedajú). Preto porovnávame aj podľa letiska (heatmapa) a Kruskal-Wallis robíme aj zvlášť pre každé letisko. Pozor pri porovnaní modelov: kategória Hmla v teste (december) pochádza prevažne z DTW.
+- Na obhajobu: efekt počasia závisí od letiska. Na DTW hmla zrejme zriedka obmedzí kapacitu (možné vysvetlenia – prevažne stredná intenzita, vybavenie letiska na lety podľa prístrojov – sú hypotézy, z našich dát sa overiť nedajú). Preto porovnávame aj podľa letiska (heatmapa) a Kruskal-Wallis robíme aj zvlášť pre každé letisko. Pozor pri porovnaní modelov: kategória Hmla v teste pochádza prevažne z DTW (177 z 256 letisko-hodín s odletmi, 69 %), takže MAE pri hmle bude hlavne MAE na DTW.
 
 ### [Obmedzenie] Denný profil spája letiská; relatívny a absolútny efekt
 - Dátum, autor: 2026-12-03, A
