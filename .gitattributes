@@ -1,0 +1,11 @@
+# konce riadkov: v repe vždy LF (tím na Windows aj Linux/macOS)
+* text=auto eol=lf
+*.ipynb text eol=lf
+
+# binárne súbory – bez úprav koncov riadkov a bez textového diffu
+*.npy binary
+*.npz binary
+*.parquet binary
+*.png binary
+
+# Git LFS (bod 6 v prompts/prompt_A.md) – riadky sa pripíšu sem

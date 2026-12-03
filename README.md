@@ -4,42 +4,37 @@ Tímový projekt: vplyv počasia na meškania letov na trase ORD → DTW → CLE
 a porovnanie presnosti GConvGRU a ConvLSTM pri rôznych typoch počasia.
 
 Spoločné pravidlá sú v [`CLAUDE.md`](CLAUDE.md), úlohy jednotlivých osôb v [`prompts/`](prompts/).
+Rozhodnutia, obmedzenia a otázky na obhajobu: [`docs/rozhodnutia_a_obmedzenia.md`](docs/rozhodnutia_a_obmedzenia.md).
 
 ## Stav dát
 
-**Stav:** NOT READY – data v0
-<!-- Keď prejde gate (prompts/prompt_A.md, sekcia Kontrola pripravenosti), zmeň na: READY – data v1 (YYYY-MM-DD) -->
+**Stav:** READY – data v1 (2026-12-03)
+<!-- Nová verzia dát: zvýš vX tu aj v meta.json (data_version), pridaj riadok do tabuľky a prejdi gate znova. -->
 
 | Verzia | Dátum | Čo sa zmenilo | B a C musia pretrénovať? |
 | --- | --- | --- | --- |
 | v0 | – | iba štruktúra repa, žiadne dáta | – |
+| v1 | 2026-12-03 | prvé skutočné dáta: 2018-01-01 06:00 až 2018-12-31 23:00 UTC (T = 8754) × 6 letísk, F = 13 príznakov (z-score z train), y orezané na [−30, 300] + `y_mask`, split 70/15/15 (test od 2018-11-07 06:00 UTC), `weather_labels.csv`; `check_processed.py` bez FAIL a bez WARN | áno – B a C trénujú na v1 (dovtedy iba dummy dáta) |
 
-Odkaz na dáta mimo gitu (ak sú > 50 MB): [DOPLŇ alebo zmaž]
-SHA256: [DOPLŇ alebo zmaž]
+Dáta sú priamo v gite v `data/processed/` (7 súborov, spolu ~5 MB, najväčší `X.npy` 2,6 MB) – odkaz na disk, Git LFS ani SHA256 netreba.
 
 ## Kontrolné body
 
 | Bod | Čo | Hodnota | Potvrdené |
 | --- | --- | --- | --- |
 | K1 | Obdobie dát | 2018-01-01 až 2018-12-31 UTC (lety sú iba za 2018, počasie 2016–2022 → prienik 2018) | [x] |
-| K2 | URL repa | [DOPLŇ] – zatiaľ iba lokálne repo; plán: `github.com/Lukspie/APCD_Flights_Weather_zadanie` | [ ] |
+| K2 | URL repa | https://github.com/Lukspie/APCD_Flights_Weather_zadanie.git | [x] |
 | K3 | Názvy raw súborov | `data/raw/2018_flights_on_time.csv` (BTS On-Time, 3,25 GB), `data/raw/WeatherEvents_Jan2016-Dec2022.csv` (udalosti počasia, 1,1 GB), `data/raw/airports_lookup.csv`; zdroj: Downloads\Flights.zip, Downloads\WeatherEvents_Jan2016-Dec2022.csv.zip | [x] |
 
 ## Overené predpoklady (!)
 
 | Pravidlo | Predpoklad | Výsledok overenia v dátach | Zmena pravidla? |
 | --- | --- | --- | --- |
-| 3 | Orezanie y na [-30, 300] min | | |
+| 3 | Orezanie y na [-30, 300] min; hodiny bez odletov | Hodinové priemery DepDelay (38 759 letisko-hodín s letmi, 2018): p0,1 −14, p1 −8, medián 4,8, p99 122, p99,9 244 min, min −25, max 1020. Mimo [−30, 300] je 20 hodín (0,05 %), všetky nad 300 (9 z nich má 1–2 lety). Hodiny s n_flights = 0: ORD 24 %, DTW 26 %, CLE 32 %, PHL 27 %, LGA 26 %, BOS 22 %; takmer všetky lokálne 23:00–04:59 (cez deň < 1 %). 130 nulových hodín malo naplánované lety, všetky zrušené (snehové búrky, napr. 2018-01-04, 2018-03-02, 2018-03-13, 2018-03-21). Lety sú od 1. 1. 2018 lokálneho času -> 00:00–05:59 UTC 1. 1. by boli falošné nuly. | ÁNO – potvrdené: hranice [−30, 300] ponechané; pridaná `y_mask` (pravidlá 3, 9, 10, 11), rad od 2018-01-01 06:00 UTC (pravidlo 2) |
 | 4 | Stĺpce príznakov existujú (teplota, vietor, viditeľnosť, zrážky) | NIE. Počasie sú udalosti: Type (Rain, Snow, Fog, Storm, Hail, Cold, Precipitation), Severity, StartTime(UTC), EndTime(UTC), Precipitation(in), AirportCode (KORD…). Teplota, vietor ani viditeľnosť nie sú. | ÁNO – potvrdené, pravidlo prepísané (CLAUDE.md, config.py) |
-| 6 | Každá kategória počasia má v teste ≥ 50 vzoriek | Test 70/15/15 začína 2018-11-07 06:00 UTC. Letisko-hodiny v teste: Rain_Light 946, Snow 544, Fog 358, Rain_ModHeavy 192, Other (Storm+Hail+Cold+Precipitation) 7. | `Ine` iba informatívne; po spracovaní overiť cez check_processed.py |
+| 6 | Každá kategória počasia (okrem `Ine`) má v teste ≥ 50 vzoriek | Rad 2018-01-01 06:00 až 2018-12-31 23:00 UTC (T = 8754), test 70/15/15 začína 2018-11-07 06:00 UTC (1314 h). Odhad z raw dát, letisko-hodiny všetky / s y_mask = 1: Sneh 542 / 391, Hmla 330 / 256, Dazd_silny 187 / 144, Dazd_slaby 740 / 524, Bez_javov 6078 / 4534, Ine 7 / 6. | Overené na data v1 (`check_processed.py`, y_mask = 1): Sneh 391, Hmla 256, Dazd_silny 144, Dazd_slaby 524, Bez_javov 4534, Ine 6 (iba informatívne) – najmenej Dazd_silny 144 ≥ 50, delenie 70/15/15 ponechané. Okná: cieľ v danej časti, vstup smie siahať do predchádzajúcej – potvrdené |
 | 7 | Búrka a sneh sa dajú rozpoznať, jednotky viditeľnosti a vetra, prahy | Kategórie sú priamo v stĺpci Type, prahy netreba. Storm za 2018 na 6 letiskách iba 13 udalostí, Hail 16, Cold 4 – na porovnanie príliš málo. Udalosť trvá medián 1 h (max 56 h). | ÁNO – potvrdené, pravidlo prepísané (CLAUDE.md, config.py) |
 | 8 | Súradnice letísk v `src/config.py` | Nahradené hodnotami z `data/raw/airports_lookup.csv` | nie |
-
-## Návrhy zmien pravidiel (čakajú na potvrdenie v kroku 5)
-
-| Pravidlo | Návrh | Dopad |
-| --- | --- | --- |
-| 6 | „Cieľová hodina musí ležať v danej časti. Vstupné okno (t-11..t) smie siahať do predchádzajúcej časti, lebo obsahuje iba minulosť.“ | `evaluate.py` už tak funguje; všetky modely majú rovnaký počet testovacích vzoriek. V prompte B sa mení riadok „Okná nesmú prekročiť hranice častí“. |
 
 ## Štruktúra
 
@@ -48,8 +43,11 @@ data/raw/          raw datasety (NIE sú v gite)
 data/processed/    spoločné súbory podľa pravidla 10 (zapisuje iba A)
 data/dummy/        náhodné dáta na testovanie (NIE sú v gite)
 notebooks/         01_data_prep, 02_eda_weather (A)
+docs/rozhodnutia_a_obmedzenia.md   zápisník rozhodnutí, obmedzení a otázok na obhajobu (pravidlo 15)
 src/config.py      konštanty z pravidiel (letiská, graf, príznaky, prahy)
 src/check_processed.py   automatická kontrola formátu dát (gate)
+src/check_env.py         vstupná kontrola prostredia, gitu a stavu dát (B, C; A pred READY)
+src/prepare_data.py      spracovanie raw dát do data/processed/ (volá ho notebook 01)
 src/make_dummy_data.py   náhodné dáta v správnom formáte
 src/evaluate.py    metriky podľa počasia + baselines + Wilcoxon
 src/gconvgru.py, src/train_gconvgru.py   (B)
@@ -76,7 +74,18 @@ python src/make_dummy_data.py --with-preds
 python src/check_processed.py --dir data/dummy     # musí skončiť "FORMÁT OK"
 ```
 
+**B a C začínajú príkazom `python src/check_env.py --role B` (resp. `--role C`)** – vstupná kontrola overí Python a venv,
+verzie z `requirements.txt`, knižnice a test modelu, git vetvu a stav dát. Nič neinštaluje, iba vypíše, čo chýba,
+a navrhnuté príkazy. Exit kód 0 = OK, 1 = chýba prostredie, 2 = čakaj na READY (dovtedy iba dummy dáta).
+
 torch nainštaluj **pred** `requirements.txt`, inak pip stiahne predvolený build z PyPI.
+
+**Úplne rovnaké prostredie** (aj všetky nepriame závislosti, napr. statsmodels pod scikit-posthocs): v kroku 2
+namiesto `requirements.txt` použi `pip install -r requirements-lock.txt` (vygenerované z `.venv` osoby A).
+Odporúčané pri rozdieloch vo výsledkoch medzi členmi tímu.
+
+**Kernel pre notebooky:** VS Code nájde `.venv` v koreni repa sám (vpravo hore *Select Kernel* → `.venv`).
+Pre Jupyter: `python -m ipykernel install --user --name apcd-flights --display-name "Python 3.11 (.venv APCD flights)"`.
 `torch_geometric` a `torch_geometric_temporal` (potrebuje B) doplní A do `requirements.txt` po nahlásení verzií od B.
 
 ## Spustenie

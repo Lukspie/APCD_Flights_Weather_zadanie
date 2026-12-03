@@ -1,0 +1,162 @@
+# Rozhodnutia, obmedzenia a otázky na obhajobu
+
+Spoločný zápisník tímu (pravidlo 15 v `CLAUDE.md`). Sem patrí všetko, čo by sa inak stratilo v chate
+alebo v commitoch a bude to treba vysvetliť v správe alebo na obhajobe:
+
+- **Rozhodnutie:** čo sme zvolili, prečo a aké boli alternatívy.
+- **Obmedzenie:** slabé miesto metódy alebo dát, o ktorom vieme a ktoré vedome akceptujeme.
+- **Otázka na obhajobu:** čo sa môže doktorandka spýtať a čo odpovieme.
+
+## Ako zapisovať
+
+- Každý píše **iba do svojej sekcie** (A, B, C), aby nevznikali konflikty pri merge.
+- Zápis patrí do **toho istého commitu** ako zmena, ktorej sa týka.
+- Formát jedného zápisu:
+
+```
+### [typ] Krátky názov
+- Dátum, autor: 2026-12-03, A
+- Čo: jedna až dve vety
+- Prečo / dôkaz: čísla, odkaz na notebook alebo commit
+- Dopad: čo to mení vo výsledkoch, správe alebo pre B/C
+- Na obhajobu: čo povedať (ak sa to týka)
+```
+
+`[typ]` je `Rozhodnutie`, `Obmedzenie` alebo `Otázka`.
+
+Pred písaním správy a pred obhajobou prejdite súbor celý.
+
+---
+
+## A – dáta, analýza, vyhodnotenie
+
+### [Rozhodnutie] Výklad zadania: oblasť 6 letísk, všetky odlety
+- Dátum, autor: 2026-12-03, A
+- Čo: „ORD→DTW→CLE→PHL→LGA→BOS" chápeme ako oblasť 6 letísk. Pre každé letisko rátame meškanie všetkých jeho odletov, nie iba letov po trase (ORD→DTW atď.).
+- Prečo / dôkaz: zadanie hovorí o „oblasti letísk"; lety iba po trase by dali riedke hodinové rady s množstvom prázdnych hodín.
+- Dopad: y = priemerné DepDelay všetkých odletov z letiska v hodine.
+- Na obhajobu: ak je pochybnosť, overiť u doktorandky vopred.
+
+### [Rozhodnutie] Obdobie 2018, rad od 2018-01-01 06:00 UTC
+- Dátum, autor: 2026-12-03, A
+- Čo: lety sú iba za rok 2018 (počasie 2016–2022), preto K1 = 2018. Hodinový rad začína 2018-01-01 06:00 UTC (T = 8754), lety s odletom v roku 2019 UTC sa zahadzujú.
+- Prečo / dôkaz: lety sú od 1. 1. 2018 lokálneho času, takže 00:00–04:59 UTC (ET) a 00:00–05:59 UTC (ORD) by dali falošné nuly (v bežný deň sú v týchto hodinách večerné lety predchádzajúceho dňa). Hodiny 06–09 UTC sú prázdne každý deň (noc), prvý odlet 1. 1. je o 10:00 UTC (ORD 11:00 UTC). 296 odletov z 31. 12. lokálneho času padne do 2019 UTC.
+- Dopad: pravidlo 2.
+
+### [Rozhodnutie] Počasie ako udalosti, nie merania
+- Dátum, autor: 2026-12-03, A
+- Čo: dataset WeatherEvents obsahuje udalosti (Type, Severity, začiatok, koniec, zrážky), nie teplotu, vietor ani viditeľnosť. Príznaky: rain, snow, fog, other (0/1), severity (0–3), precip_in. Udalosť je aktívna v hodine h, ak sa [Start, End) prekrýva s [h, h+1).
+- Prečo / dôkaz: overenie (!) pravidla 4, README – Overené predpoklady.
+- Dopad: pravidlá 4 a 7, F = 13.
+
+### [Rozhodnutie] Kategórie počasia a „Ine" iba informatívne
+- Dátum, autor: 2026-12-03, A
+- Čo: Ine → Sneh → Hmla → Dazd_silny → Dazd_slaby → Bez_javov. Ine (Storm, Hail, Cold, Precipitation) sa v porovnaní modelov uvádza iba informatívne.
+- Prečo / dôkaz: za 2018 na 6 letiskách Storm 13, Hail 16, Cold 4, Precipitation 18 udalostí; v teste iba 7 letisko-hodín (6 s letmi).
+- Na obhajobu: je to vlastnosť dát, nie nedostatok práce. Porovnávame 4 typy počasia s dostatkom vzoriek a stav bez javov.
+
+### [Rozhodnutie] Váhy hrán grafu podľa vzdialenosti
+- Dátum, autor: 2026-12-03, A
+- Čo: hrany iba medzi susedmi na trase, váha = najkratšia hrana / dĺžka hrany (haversine zo súradníc v `airports_lookup.csv`), max 1.
+- Prečo: jednoduchý a obhájiteľný predpoklad, že meškanie sa ľahšie šíri medzi blízkymi letiskami. Alternatíva: počet letov medzi letiskami.
+- Na obhajobu: GConvGRU váhy používa, ConvLSTM berie letiská ako pravidelný rad so zhodnými susedmi. Rozdiel v presnosti čiastočne ukazuje, či informácia o vzdialenostiach pomáha. Pri K = 3 vidí GConvGRU dvoch susedov.
+
+### [Rozhodnutie] Orezanie y na [-30, 300] min
+- Dátum, autor: 2026-12-03, A
+- Čo: hranice ponechané.
+- Prečo / dôkaz: p99,9 hodinových priemerov 244 min, minimum −25 min (dolná hranica sa neuplatní); vypadne 20 z 38 759 hodín s letmi (0,05 %). Z nich 9 má 1–2 lety a 13 najviac 5 letov; najvyššie hodnoty (PHL 1020 a 1015 min, 1 let) sú z 2018-03-02 (nor'easter).
+
+### [Rozhodnutie] Maska y_mask: hodnotíme iba hodiny s letmi
+- Dátum, autor: 2026-12-03, A
+- Čo: hodina bez odletov má y = 0 a y_mask = 0. Primárne metriky a závery sa robia iba z hodín s y_mask = 1, všetky hodiny sa uvádzajú doplnkovo. L1 loss je maskovaný. Formát predikcií B a C sa nemení, masku načíta evaluate.py.
+- Prečo / dôkaz: 22–32 % hodín nemá žiadny odlet (takmer všetky v noci). Tie trafí každý model aj baseline, takže by znižovali MAE a stierali rozdiely medzi kategóriami počasia.
+- Dopad: pravidlá 3, 9, 10, 11.
+
+### [Rozhodnutie] Okná na hranici val/test
+- Dátum, autor: 2026-12-03, A
+- Čo: cieľová hodina musí ležať v danej časti. Vstupné okno (t-11..t) smie siahať do predchádzajúcej časti.
+- Prečo: okno obsahuje iba minulosť, takže nevzniká únik dát, a oba modely sa hodnotia na rovnakých hodinách.
+- Dopad: pravidlo 6.
+
+### [Rozhodnutie] Dátum príletu cez CRSElapsedTime
+- Dátum, autor: 2026-12-03, A
+- Čo: plánovaný prílet = CRSArrTime v pásme cieľa; dátum (FlightDate + k dní, k ∈ {−1, 0, 1}) sa určí tak, aby zodpovedal CRSElapsedTime (rozdiel prílet − odlet − CRSElapsedTime v naivnom lokálnom čase musí ležať v [−12 h, +12 h); rozdiel pásiem v USA je najviac ±6 h). Overené na letoch medzi našimi 6 letiskami proti „odlet v UTC + CRSElapsedTime" (požiadavka 100 % zhody).
+- Prečo / dôkaz: CRSArrTime má dátum dňa odletu (nočné lety by sa zaradili o 24 h skôr); 84,2 % príletov (z 948 412) je z letísk mimo našich 6, ktorých časové pásmo nepoznáme, takže vzorec „odlet v UTC + CRSElapsedTime" sa na ne nedá použiť priamo. Alternatíva (pásmo zo súradníc cez timezonefinder) by pridala závislosť.
+- Dopad: pravidlo 4 (avg_arr_delay), `src/prepare_data.py`.
+
+### [Obmedzenie] Nekonzistentné plánované časy v BTS dátach
+- Dátum, autor: 2026-12-03, A
+- Čo: 79 z 975 024 príletov na naše letiská (39 lietaných) má CRSDepTime, CRSArrTime a CRSElapsedTime vo vzájomnom rozpore, napr. CRSElapsedTime −60 min a 434 min pri ORD→LGA, ktorý bežne trvá ~130 min, alebo LGA→DTW s príletom 09:51 pri odlete 15:00. Tieto lety sú vynechané z avg_arr_delay, odlety ani y sa nemenia. Cieľová premenná y sa počíta iba z odletov (CRSDepTime, DepDelay), takže ju vynechanie neovplyvňuje.
+- Prečo / dôkaz: konzistentný let má zvyšok (prílet − odlet v naivnom lokálnom čase − CRSElapsedTime) rovný rozdielu časových pásiem: celé hodiny v rozsahu −3..+7 h a zároveň najčastejší zvyšok dvojice (Origin, Dest, letný čas pri odlete, letný čas pri prílete). Kontrola nepoužíva pásmo letiska odletu, takže overenie nie je kruhové: na letoch medzi našimi 6 letiskami je 10 nezhôd zo 155 042 (7 zrušených alebo odklonených), všetkých 10 kontrola označí ako nekonzistentné a na 155 032 konzistentných je zhoda s „odlet v UTC + CRSElapsedTime" 100 % (notebook 01, bod 2a). Samotná kontrola na celé hodiny by našla iba 39 záznamov (29 lietaných) a prepustila by 4 lety s chybou presne 60 min (napr. ORD→LGA s CRSElapsedTime 70 min). Medzi 79 je aj 1 odklonený let bez CRSElapsedTime.
+- Dopad: 39 lietaných príletov (0,004 %) mimo avg_arr_delay.
+- Na obhajobu: sú to chyby v zdrojových dátach. Pri nekonzistentnom zázname nevieme, ktorý z troch časov je zlý, preto ho radšej vynecháme.
+
+### [Rozhodnutie] Nejednoznačný čas príletu pri konci letného času
+- Dátum, autor: 2026-12-03, A
+- Čo: prílet v hodine 01:00–01:59 dňa 2018-11-04 sa berie ako letný čas (prvý výskyt). Týka sa 1 letu (ORD→BOS 2018-11-03 22:05 CDT, 134 min), správnosť potvrdená cez odlet v UTC + CRSElapsedTime (01:19 EDT). Pri odletoch sa nejednoznačný alebo neexistujúci čas nepripúšťa (výpočet sa zastaví); v 2018 nenastal.
+
+### [Rozhodnutie] Letové príznaky orezané ako y, hodina bez príletov = 0
+- Dátum, autor: 2026-12-03, A
+- Čo: avg_dep_delay a avg_arr_delay sú orezané na [−30, 300] rovnako ako y. Hodina bez odletov má avg_dep_delay = 0, hodina bez príletov avg_arr_delay = 0.
+- Prečo / dôkaz: bez orezania by extrémy z hodín s jedným letom (napr. 1020 min) skreslili z-score celého príznaku. Nula pre hodinu bez letov zodpovedá pravidlu 3 a o prázdnej hodine informuje n_flights = 0.
+- Dopad: pravidlo 4; avg_dep_delay v čase t je rovné y v čase t (vstup obsahuje aj minulé hodnoty cieľa).
+
+### [Rozhodnutie] Časové príznaky a hourmean baseline podľa lokálneho času letiska
+- Dátum, autor: 2026-12-03, A
+- Čo: hour_sin/cos a dow_sin/cos sa počítajú z lokálneho času letiska (ORD a DTW/ET pásma podľa `config.AIRPORT_TZ`), rovnako hourmean baseline v `evaluate.py`.
+- Prečo: letový poriadok sa riadi lokálnym časom; v UTC by sa denný profil pri prechode letného času posunul o hodinu. Train je prevažne v letnom čase a test (11–12) v zimnom, takže hourmean podľa UTC hodiny by bol v teste posunutý.
+- Dopad: pravidlá 4 a 9.
+
+### [Rozhodnutie] precip_in podľa podielu minút v hodine
+- Dátum, autor: 2026-12-03, A
+- Čo: zrážky udalosti (Precipitation(in)) sa rozdelia na hodiny podľa podielu minút, ktoré udalosť strávi v danej hodine (napr. udalosť 10:50–12:10 s 0,8 in dá 10:00 → 0,1, 11:00 → 0,6, 12:00 → 0,1).
+- Prečo: rovnomerné delenie na dotknuté hodiny by krátkemu presahu do hodiny pripísalo rovnaký diel ako celej hodine.
+- Dopad: pravidlo 4.
+
+### [Rozhodnutie] Pripnuté verzie knižníc
+- Dátum, autor: 2026-12-03, A
+- Čo: všetci inštalujú presné verzie z `requirements.txt` (a `requirements-lock.txt`) vo venv s Pythonom 3.11. numpy 1.26.4 (nie 2.x).
+- Prečo: rovnaké výsledky u všetkých; torch_geometric_temporal je staršia knižnica a s numpy 2 môže mať problémy. Preto pyarrow 25.0.1: pyarrow 26 vyžaduje NumPy 2 (pri importe padá) a `pip check` to nezachytí – overené v čistom venv.
+
+### [Obmedzenie] avg_dep_delay za hodinu t obsahuje informáciu z budúcnosti
+- Dátum, autor: 2026-12-03, A
+- Čo: priemerné meškanie odletov za hodinu t obsahuje aj lety plánované na hodinu t, ktoré reálne odleteli neskôr (napr. o 2 hodiny). Ich presné meškanie by sme na konci hodiny t ešte nepoznali. Rovnako avg_arr_delay obsahuje lety, ktoré pristáli až po hodine t.
+- Prečo akceptujeme: bežné zjednodušenie pri agregovaných hodinových radoch; presné riešenie by vyžadovalo rekonštruovať stav v reálnom čase (ktoré lety už odleteli).
+- Dopad: modely môžu vyzerať o niečo presnejšie, než by boli v reálnej prevádzke. Týka sa oboch modelov rovnako, takže porovnanie GConvGRU vs ConvLSTM ostáva férové.
+- Na obhajobu: povedať ako známe obmedzenie. Možné vylepšenie: príznak iba z letov, ktoré do konca hodiny t naozaj odleteli.
+
+### [Obmedzenie] Maska skrýva dni so všetkými zrušenými letmi
+- Dátum, autor: 2026-12-03, A
+- Čo: pri snehových búrkach boli zrušené všetky lety, hodina má y_mask = 0 a z hodnotenia modelov vypadne. Overené: 130 letisko-hodín s naplánovanými letmi, ktoré boli všetky zrušené (ostatné nulové hodiny nemajú žiadny naplánovaný let); z toho 63 cez deň (lokálne 7–20 h): 2018-01-04 (BOS 13 h, LGA 10 h, PHL 1 h), 2018-03-02 (LGA 8, PHL 6, BOS 1), 2018-03-13 (BOS 13), 2018-03-21 (LGA 10), 2018-02-09 (DTW 1). Denné hodiny sú všetky v train časti; zo 130 je 121 v train, 4 vo val a 5 v teste (ORD 2018-11-26 04–05 UTC počas snehovej búrky v Chicagu, 44 zrušených letov, a 3 nočné hodiny s jediným zrušeným letom).
+- Prečo akceptujeme: y = 0 tam neznamená „bez meškania", takže hodnotiť ho by bolo nesprávne.
+- Dopad: najsilnejší dopad počasia sa ukáže cez rušenie letov, nie cez meškanie. Preto notebook 02 obsahuje podiel zrušených letov podľa počasia a letiska.
+- Na obhajobu: modely predpovedajú meškanie lietajúcich letov; rušenie analyzujeme zvlášť.
+
+### [Obmedzenie] Iba jeden rok a test iba v zime
+- Dátum, autor: 2026-12-03, A
+- Čo: dáta pokrývajú iba rok 2018; test je 2018-11-07 až 2018-12-31.
+- Dopad: porovnanie modelov platí pre zimné obdobie (sneh, hmla, dážď); letné búrky v teste nie sú. Sezónnosť sa nedá overiť na viacerých rokoch.
+- Na obhajobu: chronologické delenie je nutné, aby sa nepredpovedala minulosť z budúcnosti; dôsledkom je zimný test.
+
+### [Obmedzenie] Počasie bez meraných veličín
+- Dátum, autor: 2026-12-03, A
+- Čo: chýba teplota, vietor a viditeľnosť; máme iba typ a závažnosť udalosti a zrážky.
+- Dopad: nevieme modelovať napr. silný vietor bez zrážok, pokiaľ nebol zaznamenaný ako Storm. Príklad z dát: 2018-03-02 (nor'easter) boli na LGA zrušené všetky lety 8 denných hodín, hoci WeatherEvents tam zaznamenali iba dážď (Light až Heavy) – hlavnou príčinou bol podľa všetkého silný vietor (nor'easter Riley), ktorý v dátach nie je.
+- Na obhajobu: kategória počasia je odvodená z toho, čo dataset zaznamenal; niektoré dopady (vietor) sa preto prejavia v kategórii Dážď alebo Bez javov.
+
+### [Obmedzenie] WeatherDelay je údaj aeroliniek
+- Dátum, autor: 2026-12-03, A
+- Čo: stĺpec WeatherDelay vypĺňajú aerolinky samy a časť meškania spôsobeného počasím vykazujú pod NASDelay alebo LateAircraftDelay.
+- Dopad: v analýze ho používame ako doplnkový pohľad, nie ako presnú mieru vplyvu počasia.
+
+---
+
+## B – GConvGRU
+
+<!-- Zápisy osoby B: architektúra, hyperparametre, problémy s knižnicou, obmedzenia modelu -->
+
+---
+
+## C – ConvLSTM
+
+<!-- Zápisy osoby C: architektúra, hyperparametre, obmedzenia modelu (napr. predpoklad pravidelnej mriežky) -->

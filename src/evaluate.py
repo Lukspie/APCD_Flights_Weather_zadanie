@@ -1,12 +1,16 @@
 """Vyhodnotenie modelov podľa typu počasia (pravidlá 7, 9, 10).
 
+Primárne metriky iba pre cieľové hodiny s y_mask = 1 (aspoň jeden odlet), doplnkovo pre všetky hodiny.
+Masku si načíta z <data>/y_mask.npy podľa timestamp a airport; formát predikcií sa nemení.
+
 Použitie:
     python src/evaluate.py --baselines          # vytvorí pred_persistence_h1.csv a pred_hourmean_h1.csv
     python src/evaluate.py                      # vyhodnotí všetky results/pred_*_h1.csv
     python src/evaluate.py --data data/dummy --results data/dummy/results --baselines
 
 Výstupy v <results>/eval/: metrics_overall.csv, metrics_by_weather.csv, metrics_by_airport.csv,
-metrics_by_weather_airport.csv, wilcoxon_by_weather.csv.
+metrics_by_weather_airport.csv, wilcoxon_by_weather.csv (primárne, y_mask = 1) a rovnaké tabuľky
+s príponou _all_hours (doplnkovo, všetky hodiny).
 """
 from __future__ import annotations
 
@@ -27,22 +31,38 @@ def _abs(p: str) -> Path:
     return p if p.is_absolute() else C.ROOT / p
 
 
+def load_mask(data: Path) -> pd.DataFrame:
+    """y_mask.npy [T, 6] -> dlhá tabuľka (timestamp, airport, y_mask)."""
+    y_mask = np.load(data / "y_mask.npy")
+    ts = pd.to_datetime(pd.read_csv(data / "timestamps.csv")["timestamp"], utc=True)
+    return pd.DataFrame({"timestamp": np.repeat(ts.to_numpy(), C.N_NODES),
+                         "airport": np.tile(C.AIRPORTS, len(ts)), "y_mask": y_mask.ravel()})
+
+
 def make_baselines(data: Path, results: Path, horizon: int) -> None:
     y = np.load(data / "y.npy")
+    y_mask = np.load(data / "y_mask.npy").astype(bool)
     split = json.loads((data / "split.json").read_text(encoding="utf-8"))
     ts = pd.to_datetime(pd.read_csv(data / "timestamps.csv")["timestamp"], utc=True)
     t0, t1 = split["test"]
     targets = np.arange(max(t0, C.WINDOW - 1 + horizon), t1)
 
+    # priemer letisko x lokálna hodina dňa letiska (pravidlo 9) iba z hodín s letmi (y_mask = 1);
+    # bez nich priemer letiska z train časti
     tr0, tr1 = split["train"]
-    hours = ts.dt.hour.to_numpy()
-    hour_mean = np.zeros((24, C.N_NODES))
+    hours = np.stack([ts.dt.tz_convert(C.AIRPORT_TZ[ap]).dt.hour.to_numpy() for ap in C.AIRPORTS], axis=1)  # [T, 6]
+    y_tr, m_tr, h_tr = y[tr0:tr1], y_mask[tr0:tr1], hours[tr0:tr1]
+    node_mean = np.array([y_tr[m_tr[:, n], n].mean() if m_tr[:, n].any() else 0.0 for n in range(C.N_NODES)])
+    hour_mean = np.tile(node_mean, (24, 1))
     for h in range(24):
-        mask = hours[tr0:tr1] == h
-        hour_mean[h] = y[tr0:tr1][mask].mean(0) if mask.any() else y[tr0:tr1].mean(0)
+        for n in range(C.N_NODES):
+            sel = (h_tr[:, n] == h) & m_tr[:, n]
+            if sel.any():
+                hour_mean[h, n] = y_tr[sel, n].mean()
 
     stamp = ts.dt.strftime("%Y-%m-%dT%H:%M:%SZ").to_numpy()
-    for name, pred_fn in [("persistence", lambda t: y[t - horizon]), ("hourmean", lambda t: hour_mean[hours[t]])]:
+    nodes = np.arange(C.N_NODES)
+    for name, pred_fn in [("persistence", lambda t: y[t - horizon]), ("hourmean", lambda t: hour_mean[hours[t], nodes])]:
         rows = [(stamp[t], ap, float(y[t, n]), float(pred_fn(t)[n]), name)
                 for t in targets for n, ap in enumerate(C.AIRPORTS)]
         out = results / f"pred_{name}_h{horizon}.csv"
@@ -53,6 +73,37 @@ def make_baselines(data: Path, results: Path, horizon: int) -> None:
 def metrics(g: pd.DataFrame) -> pd.Series:
     e = g["y_pred"] - g["y_true"]
     return pd.Series({"n": len(e), "MAE": e.abs().mean(), "RMSE": np.sqrt((e ** 2).mean())})
+
+
+def report(df: pd.DataFrame, out: Path, suffix: str) -> dict[str, pd.DataFrame]:
+    """Tabuľky metrík a párový Wilcoxon pre jednu verziu (primárnu alebo všetky hodiny)."""
+    key = ["timestamp", "airport"]
+    tables = {
+        "overall": df.groupby("model").apply(metrics, include_groups=False),
+        "by_weather": df.groupby(["weather_cat", "model"], observed=True).apply(metrics, include_groups=False),
+        "by_airport": df.groupby(["airport", "model"]).apply(metrics, include_groups=False),
+        "by_weather_airport": df.groupby(["weather_cat", "airport", "model"], observed=True)
+                                .apply(metrics, include_groups=False),
+    }
+    for name, t in tables.items():
+        t.round(3).to_csv(out / f"metrics_{name}{suffix}.csv")
+
+    # párový Wilcoxon na absolútnych chybách, pre každú kategóriu a dvojicu modelov
+    df = df.assign(abs_err=(df["y_pred"] - df["y_true"]).abs())
+    wide = df.pivot_table(index=key + ["weather_cat"], columns="model", values="abs_err", observed=True).reset_index()
+    models = sorted(df["model"].unique())
+    rows = []
+    for cat in C.WEATHER_CATEGORIES:
+        sub = wide[wide["weather_cat"] == cat]
+        for a, b in itertools.combinations(models, 2):
+            if len(sub) < 10:
+                rows.append((cat, a, b, len(sub), np.nan, np.nan, np.nan))
+                continue
+            stat, p = wilcoxon(sub[a], sub[b])
+            rows.append((cat, a, b, len(sub), sub[a].mean() - sub[b].mean(), stat, p))
+    pd.DataFrame(rows, columns=["weather_cat", "model_a", "model_b", "n", "MAE_a_minus_b", "W", "p_value"]) \
+        .round(4).to_csv(out / f"wilcoxon_by_weather{suffix}.csv", index=False)
+    return tables
 
 
 def evaluate(data: Path, results: Path, horizon: int) -> None:
@@ -70,6 +121,9 @@ def evaluate(data: Path, results: Path, horizon: int) -> None:
     df = preds.merge(labels, on=["timestamp", "airport"], how="left")
     if df["weather_cat"].isna().any():
         print(f"POZOR: {df['weather_cat'].isna().sum()} predikcií bez kategórie počasia")
+    df = df.merge(load_mask(data), on=["timestamp", "airport"], how="left")
+    if df["y_mask"].isna().any():
+        raise SystemExit(f"{df['y_mask'].isna().sum()} predikcií nemá y_mask – timestamp mimo timestamps.csv?")
 
     # porovnávať iba spoločné (timestamp, airport) pre všetky modely
     key = ["timestamp", "airport"]
@@ -84,35 +138,16 @@ def evaluate(data: Path, results: Path, horizon: int) -> None:
     cat_order = pd.CategoricalDtype(C.WEATHER_CATEGORIES, ordered=True)
     df["weather_cat"] = df["weather_cat"].astype(cat_order)
 
-    tables = {
-        "overall": df.groupby("model").apply(metrics, include_groups=False),
-        "by_weather": df.groupby(["weather_cat", "model"], observed=True).apply(metrics, include_groups=False),
-        "by_airport": df.groupby(["airport", "model"]).apply(metrics, include_groups=False),
-        "by_weather_airport": df.groupby(["weather_cat", "airport", "model"], observed=True)
-                                .apply(metrics, include_groups=False),
-    }
-    for name, t in tables.items():
-        t.round(3).to_csv(out / f"metrics_{name}.csv")
+    primary = report(df[df["y_mask"] == 1], out, suffix="")
+    secondary = report(df, out, suffix="_all_hours")
 
-    # párový Wilcoxon na absolútnych chybách, pre každú kategóriu a dvojicu modelov
-    df["abs_err"] = (df["y_pred"] - df["y_true"]).abs()
-    wide = df.pivot_table(index=key + ["weather_cat"], columns="model", values="abs_err", observed=True).reset_index()
-    models = sorted(df["model"].unique())
-    rows = []
-    for cat in C.WEATHER_CATEGORIES:
-        sub = wide[wide["weather_cat"] == cat]
-        for a, b in itertools.combinations(models, 2):
-            if len(sub) < 10:
-                rows.append((cat, a, b, len(sub), np.nan, np.nan, np.nan))
-                continue
-            stat, p = wilcoxon(sub[a], sub[b])
-            rows.append((cat, a, b, len(sub), sub[a].mean() - sub[b].mean(), stat, p))
-    pd.DataFrame(rows, columns=["weather_cat", "model_a", "model_b", "n", "MAE_a_minus_b", "W", "p_value"]) \
-        .round(4).to_csv(out / "wilcoxon_by_weather.csv", index=False)
-
-    print("\nCelkovo:\n", tables["overall"].round(2))
-    print("\nMAE podľa počasia (min):\n",
-          tables["by_weather"]["MAE"].unstack("model").round(2))
+    n_prim, n_all = primary["overall"]["n"].iloc[0], secondary["overall"]["n"].iloc[0]
+    print(f"\nCelkovo – PRIMÁRNE (y_mask = 1, {n_prim:.0f} letisko-hodín na model):\n", primary["overall"].round(2))
+    print(f"\nCelkovo – doplnkovo všetky hodiny ({n_all:.0f} letisko-hodín na model):\n",
+          secondary["overall"].round(2))
+    by_w = primary["by_weather"].unstack("model")
+    print("\nMAE podľa počasia (min), primárne y_mask = 1:\n", by_w["MAE"].round(2))
+    print("n letisko-hodín podľa počasia (y_mask = 1):", by_w["n"].iloc[:, 0].astype(int).to_dict())
     print(f"Iba informatívne (málo vzoriek, nie do záverov): {C.INFORMATIVE_CATEGORIES}")
     print(f"\nTabuľky uložené v {out}")
 

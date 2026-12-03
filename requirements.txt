@@ -2,17 +2,21 @@
 # Verzie sú presne pripnuté podľa prostredia osoby A (pip show). Mení ich iba A –
 # kto potrebuje nový balík alebo inú verziu, napíše A.
 #
-#   python -m venv .venv
+#   py -3.11 -m venv .venv
+#   pip install torch==2.5.1 --index-url ...   (najprv torch podľa GPU, pozri nižšie)
 #   pip install -r requirements.txt
+#
+# Úplne rovnaké prostredie vrátane závislostí: pip install -r requirements-lock.txt
 
 numpy==1.26.4
 pandas==3.0.3
 scipy==1.17.1
 scikit-posthocs==0.18.0      # Dunn post-hoc test (A)
-pyarrow==26.0.1              # rýchle čítanie CSV, parquet medzivýsledky (A)
+pyarrow==25.0.1              # rýchle čítanie CSV, parquet (A); 26.x vyžaduje NumPy 2 -> nekompatibilné s numpy 1.26.4
 matplotlib==3.11.2
 seaborn==0.13.2
 notebook==7.6.5
+ipykernel==7.4.0             # kernel z .venv pre Jupyter a VS Code
 
 # torch: verzia musí byť u všetkých rovnaká (2.5.1). CUDA build si každý inštaluje
 # podľa svojej GPU z https://pytorch.org (cu121, cu124 alebo cpu), napr.:

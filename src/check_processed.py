@@ -40,10 +40,11 @@ def check(d: Path) -> None:
     if missing:
         fail("súbory", f"chýbajú: {missing}")
         return
-    ok("súbory", "všetkých 6 existuje")
+    ok("súbory", f"všetkých {len(C.PROCESSED_FILES)} existuje")
 
     X = np.load(d / "X.npy")
     y = np.load(d / "y.npy")
+    y_mask = np.load(d / "y_mask.npy")
     meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
     split = json.loads((d / "split.json").read_text(encoding="utf-8"))
     ts = pd.read_csv(d / "timestamps.csv")
@@ -92,6 +93,28 @@ def check(d: Path) -> None:
     else:
         ok("y hodnoty", f"rozsah [{y.min():.1f}, {y.max():.1f}] min, priemer {y.mean():.1f}")
 
+    # --- y_mask (pravidlo 3): 0 = hodina bez odletov -> y = 0 a n_flights = 0 ----------
+    if y_mask.shape != (T, C.N_NODES):
+        fail("y_mask tvar", f"{y_mask.shape}, očakávané ({T}, {C.N_NODES})")
+    elif not np.isin(y_mask, [0, 1]).all():
+        fail("y_mask hodnoty", f"obsahuje iné hodnoty ako 0/1: {np.unique(y_mask)[:10]}")
+    elif y.shape == y_mask.shape:
+        m0 = y_mask == 0
+        problems = []
+        if (y[m0] != 0).any():
+            problems.append(f"{(y[m0] != 0).sum()} hodín s y_mask = 0 má y != 0")
+        if "n_flights" in feats and "feature_mean" in meta and X.shape[:2] == y_mask.shape:
+            i_n = feats.index("n_flights")
+            n_raw = X[:, :, i_n] * meta["feature_std"][i_n] + meta["feature_mean"][i_n]
+            if (np.abs(n_raw[m0]) > 0.5).any():
+                problems.append(f"{(np.abs(n_raw[m0]) > 0.5).sum()} hodín s y_mask = 0 má n_flights != 0")
+            if (n_raw[~m0] < 0.5).any():
+                problems.append(f"{(n_raw[~m0] < 0.5).sum()} hodín s y_mask = 1 má n_flights = 0")
+        if problems:
+            fail("y_mask", "; ".join(problems))
+        else:
+            ok("y_mask", f"0/1, konzistentná s y a n_flights; hodín bez letov {m0.mean():.1%}")
+
     # --- timestamps --------------------------------------------------------------
     t = pd.to_datetime(ts["timestamp"], utc=True)
     if len(t) != T:
@@ -100,6 +123,9 @@ def check(d: Path) -> None:
         diffs = t.diff().dropna()
         if (diffs == pd.Timedelta(hours=1)).all():
             ok("timestamps", f"hodinový UTC rad bez medzier, {t.iloc[0]} až {t.iloc[-1]}")
+            start, end = (pd.Timestamp(x, tz="UTC") for x in C.PERIOD)
+            if meta.get("data_version") != "dummy" and (t.iloc[0] != start or t.iloc[-1] != end):
+                fail("rozsah radu", f"{t.iloc[0]} až {t.iloc[-1]}, pravidlo 2 vyžaduje {start} až {end} (T = {C.N_HOURS})")
         else:
             bad = diffs[diffs != pd.Timedelta(hours=1)]
             fail("timestamps", f"{len(bad)} medzier/duplikátov, prvý pri indexe {bad.index[0]}")
@@ -139,6 +165,12 @@ def check(d: Path) -> None:
             expected = len(test_ts) * C.N_NODES
             if len(covered) < expected:
                 fail("weather_labels test", f"pokrýva {len(covered)} z {expected} letisko-hodín testu")
+            # pravidlo 6: rátajú sa iba letisko-hodiny s y_mask = 1 (primárne hodnotenie, pravidlo 9)
+            if y_mask.shape == (T, C.N_NODES):
+                mask_long = pd.DataFrame({"timestamp": np.repeat(t.to_numpy(), C.N_NODES),
+                                          "airport": np.tile(C.AIRPORTS, T), "y_mask": y_mask.ravel()})
+                covered = covered.assign(timestamp=lab_t[covered.index]).merge(mask_long, on=["timestamp", "airport"])
+                covered = covered[covered["y_mask"] == 1]
             counts = covered["weather_cat"].value_counts().reindex(C.WEATHER_CATEGORIES, fill_value=0)
             low = counts[(counts < C.MIN_TEST_SAMPLES_PER_CATEGORY) & ~counts.index.isin(C.INFORMATIVE_CATEGORIES)]
             summary = ", ".join(f"{k}={v}" for k, v in counts.items())
@@ -146,7 +178,7 @@ def check(d: Path) -> None:
                 warn("kategórie v teste (!)", f"{summary}. Pod {C.MIN_TEST_SAMPLES_PER_CATEGORY}: "
                                               f"{list(low.index)} – dohodnite iné delenie (pravidlo 6).")
             else:
-                ok("kategórie v teste", summary)
+                ok("kategórie v teste", f"(y_mask = 1) {summary}")
 
     # --- normalizácia (pravidlo 4) -------------------------------------------------
     if te is not None and X.ndim == 3:
@@ -169,6 +201,7 @@ def check(d: Path) -> None:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(errors="replace")  # presmerovaný výstup na Windowse (cp1250) nesmie padnúť na '≈'
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=str(C.DATA_PROCESSED))
     d = Path(ap.parse_args().dir)

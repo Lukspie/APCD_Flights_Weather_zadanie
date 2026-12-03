@@ -10,6 +10,7 @@ from pathlib import Path
 # --- Cesty (pravidlo 13: žiadne absolútne cesty) -----------------------------
 ROOT = Path(__file__).resolve().parents[1]
 DATA_RAW = ROOT / "data" / "raw"
+DATA_INTERIM = ROOT / "data" / "interim"      # medzivýsledky prepare_data.py (parquet, nie v gite)
 DATA_PROCESSED = ROOT / "data" / "processed"
 DATA_DUMMY = ROOT / "data" / "dummy"
 RESULTS = ROOT / "results"
@@ -30,7 +31,10 @@ AIRPORT_COORDS = {
 }
 
 # --- Pravidlo 2: čas ------------------------------------------------------------
-PERIOD = ("2018-01-01", "2018-12-31")  # K1, UTC
+# K1: hodinový rad v UTC. Začiatok 06:00, lebo lety sú od 1. 1. 2018 lokálneho času a skoršie hodiny
+# by dali falošné nuly; lety s plánovaným odletom v roku 2019 UTC sa zahadzujú.
+PERIOD = ("2018-01-01 06:00", "2018-12-31 23:00")  # UTC, vrátane oboch koncov
+N_HOURS = 8754
 AIRPORT_TZ = {  # lety majú lokálny čas -> prepočet na UTC podľa letiska odletu
     "ORD": "America/Chicago",
     "DTW": "America/Detroit",
@@ -89,11 +93,11 @@ EVENT_TYPE_TO_FEATURE = {
 SEVERITY_LEVEL = {"Light": 1, "UNK": 1, "Other": 1, "Moderate": 2, "Heavy": 3, "Severe": 3}
 
 # --- Pravidlá 3, 5, 6, 11 -------------------------------------------------------
-Y_CLIP = (-30.0, 300.0)   # (!) overiť podľa percentilov
+Y_CLIP = (-30.0, 300.0)   # overené: p99,9 hodinových priemerov 244 min, minimum -25 min
 WINDOW = 12               # hodiny vstupu (t-11..t)
 HORIZONS = [1]            # [1, 3] ak sa robí aj t+3
 SPLIT_RATIOS = (0.70, 0.15, 0.15)
-MIN_TEST_SAMPLES_PER_CATEGORY = 50  # (!)
+MIN_TEST_SAMPLES_PER_CATEGORY = 50  # letisko-hodiny s y_mask = 1; overené na data v1: najmenej Dazd_silny 144
 SEED = 42
 PATIENCE = 10
 MAX_TUNING_CONFIGS = 20
@@ -121,7 +125,7 @@ def weather_category(active_events: list[tuple[str, str]]) -> str:
 
 
 # --- Pravidlo 10: názvy súborov ---------------------------------------------------
-PROCESSED_FILES = ["X.npy", "y.npy", "timestamps.csv", "split.json", "meta.json", "weather_labels.csv"]
+PROCESSED_FILES = ["X.npy", "y.npy", "y_mask.npy", "timestamps.csv", "split.json", "meta.json", "weather_labels.csv"]
 PRED_COLUMNS = ["timestamp", "airport", "y_true", "y_pred", "model"]
 MAX_GIT_FILE_MB = 50
 
