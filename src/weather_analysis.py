@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
+from matplotlib.ticker import FuncFormatter
 
 import config as C
 
@@ -33,6 +34,20 @@ MAIN_CATS = [c for c in C.WEATHER_CATEGORIES if c not in C.INFORMATIVE_CATEGORIE
 MIN_N = 30   # bunky / body s menej vzorkami sa vyšednú alebo nevykreslia
 
 
+def fmt(v: float, nd: int = 1, sign: bool = False) -> str:
+    """Číslo s desatinnou čiarkou a typografickým mínusom (správa je po slovensky)."""
+    s = f"{v:+.{nd}f}" if sign else f"{v:.{nd}f}"
+    return s.replace(".", ",").replace("-", "−")
+
+
+COMMA = FuncFormatter(lambda x, _: f"{x:g}".replace(".", ",").replace("-", "−"))
+
+
+def comma_axes(ax) -> None:
+    ax.xaxis.set_major_formatter(COMMA)
+    ax.yaxis.set_major_formatter(COMMA)
+
+
 def style_axes(ax, grid_axis: str = "y") -> None:
     for s in ["top", "right"]:
         ax.spines[s].set_visible(False)
@@ -42,6 +57,15 @@ def style_axes(ax, grid_axis: str = "y") -> None:
     if grid_axis:
         ax.grid(axis=grid_axis, color=INK["grid"], lw=0.6)
         ax.set_axisbelow(True)
+    comma_axes(ax)
+
+
+def colorbar(fig, im, ax, **kw):
+    cb = fig.colorbar(im, ax=ax, fraction=kw.pop("fraction", 0.03), pad=kw.pop("pad", 0.02), **kw)
+    cb.outline.set_visible(False)
+    cb.ax.yaxis.set_major_formatter(COMMA)
+    cb.ax.tick_params(colors=INK["secondary"], length=0)
+    return cb
 
 
 def save_fig(fig, name: str) -> Path:
@@ -105,20 +129,26 @@ def route_map() -> tuple[plt.Figure, pd.DataFrame]:
                      "vaha": w})
     edges = pd.DataFrame(rows).set_index("hrana")
 
-    lat0 = np.mean([c[0] for c in C.AIRPORT_COORDS.values()])
-    fig, ax = plt.subplots(figsize=(10, 3.6))
+    kx = np.cos(np.radians(41.0))  # 1° dĺžky ≈ cos(41°) × 1° šírky v oblasti trasy
+    fig, ax = plt.subplots(figsize=(10, 4.2))
     for (u, v), (_, e) in zip(C.ROUTE_EDGES, edges.iterrows()):
         (la1, lo1), (la2, lo2) = C.AIRPORT_COORDS[u], C.AIRPORT_COORDS[v]
         ax.plot([lo1, lo2], [la1, la2], color=INK["axis"], lw=2 + 3 * e["vaha"], solid_capstyle="round", zorder=1)
-        ax.annotate(f"{e['km']:.0f} km\nváha {e['vaha']:.2f}", ((lo1 + lo2) / 2, (la1 + la2) / 2),
-                    textcoords="offset points", xytext=(44, 0) if e["km"] < 200 else (0, -26),  # krátke hrany: vedľa
-                    ha="left" if e["km"] < 200 else "center", va="center", fontsize=8, color=INK["secondary"])
+        # popis pri strede hrany, posunutý kolmo na hranu (na stranu "pod" hranou)
+        dx, dy = (lo2 - lo1) * kx, la2 - la1
+        side = -1 if (u, v) == ("DTW", "CLE") else 1   # DTW–CLE nad hranou, aby nekolidoval s ORD–DTW
+        nx, ny = side * dy / np.hypot(dx, dy), -side * dx / np.hypot(dx, dy)
+        ax.annotate(f"{e['km']:.0f} km · váha {fmt(e['vaha'], 2)}", ((lo1 + lo2) / 2, (la1 + la2) / 2),
+                    textcoords="offset points", xytext=(14 * nx, 14 * ny),
+                    ha="left" if nx > 0.3 else "right" if nx < -0.3 else "center",
+                    va="top" if ny < -0.3 else "bottom" if ny > 0.3 else "center",
+                    fontsize=8, color=INK["secondary"])
     for n, ap in enumerate(C.AIRPORTS):
         la, lo = C.AIRPORT_COORDS[ap]
         ax.scatter(lo, la, s=90, color="#2a78d6", edgecolor=SURFACE, linewidth=2, zorder=3)
         ax.annotate(f"{n}={ap}", (lo, la), textcoords="offset points", xytext=(0, 9), ha="center",
                     fontsize=10, color=INK["primary"])
-    ax.set_aspect(1 / np.cos(np.radians(lat0)))
+    ax.set_aspect(1 / kx)
     ax.set_xlabel("zemepisná dĺžka (°)", color=INK["secondary"])
     ax.set_ylabel("zemepisná šírka (°)", color=INK["secondary"])
     ax.set_title("Trasa ORD → DTW → CLE → PHL → LGA → BOS: uzly a hrany grafu (hrúbka = váha)",
@@ -166,7 +196,7 @@ def plot_delay_heatmap(tab: pd.DataFrame) -> plt.Figure:
                     txt, color = f"n={nn:.0f}", INK["muted"]
                 else:
                     v = val.iat[i, j]
-                    txt = f"{v:+.1f}" if norm is not None else f"{v:.1f}"
+                    txt = fmt(v, 1, sign=norm is not None)
                     txt += f"\nn={nn:.0f}"
                     rgba = im.cmap(im.norm(v))
                     color = "white" if (0.299 * rgba[0] + 0.587 * rgba[1] + 0.114 * rgba[2]) < 0.55 else INK["primary"]
@@ -178,7 +208,7 @@ def plot_delay_heatmap(tab: pd.DataFrame) -> plt.Figure:
         ax.tick_params(colors=INK["secondary"], length=0)
         for s in ax.spines.values():
             s.set_visible(False)
-        fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02).outline.set_visible(False)
+        colorbar(fig, im, ax)
     fig.suptitle(f"Meškanie odletov podľa počasia a letiska, 2018, iba hodiny s odletmi (sivé: n < {MIN_N})",
                  x=0.01, ha="left", color=INK["primary"])
     fig.tight_layout()
@@ -225,4 +255,267 @@ def plot_daily_profile(prof: pd.DataFrame) -> plt.Figure:
                  f"body s n < {MIN_N} vynechané", loc="left", fontsize=10, color=INK["primary"])
     ax.legend(frameon=False, ncol=5, loc="upper left", fontsize=9, labelcolor=INK["secondary"])
     style_axes(ax)
+    return fig
+
+
+def profile_contrast(prof: pd.DataFrame, hours=(7, 10, 13, 16, 19, 22)) -> pd.DataFrame:
+    """Rozdiel (min) a pomer priemeru y voči Bez_javov v tej istej lokálnej hodine, pre vybrané hodiny."""
+    ref = prof.xs("Bez_javov", level="weather_cat")["mean"]
+    rows = []
+    for cat in [c for c in MAIN_CATS if c != "Bez_javov"]:
+        p = prof.xs(cat, level="weather_cat")
+        for h in hours:
+            if h in p.index and p.loc[h, "n"] >= MIN_N:
+                rows.append({"kategoria": cat, "hodina": h, "n": int(p.loc[h, "n"]), "priemer": p.loc[h, "mean"],
+                             "bez_javov": ref.loc[h], "rozdiel_min": p.loc[h, "mean"] - ref.loc[h],
+                             "pomer": p.loc[h, "mean"] / ref.loc[h]})
+    return pd.DataFrame(rows).set_index(["kategoria", "hodina"])
+
+
+# --- 4. sezónnosť a načasovanie počasia -------------------------------------------------------------
+
+def monthly(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(a) priemer y (y_mask = 1) podľa letiska × lokálneho mesiaca, (b) podiel hodín kategórie podľa mesiaca (%),
+    zo všetkých letisko-hodín (počasie nastáva bez ohľadu na lety)."""
+    d = df[df["y_mask"] == 1]
+    delay = d.groupby(["month", "airport"], observed=True)["y"].mean().unstack("airport")[C.AIRPORTS]
+    delay["spolu"] = d.groupby("month")["y"].mean()
+    share = pd.crosstab(df["month"], df["weather_cat"], normalize="index")[C.WEATHER_CATEGORIES] * 100
+    return delay, share
+
+
+def weather_timing(df: pd.DataFrame, cats=("Sneh", "Dazd_silny")) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Podiel letisko-hodín danej kategórie (%) podľa lokálneho mesiaca a podľa lokálnej hodiny (všetky hodiny)."""
+    by_month = pd.DataFrame({c: df.groupby("month")["weather_cat"].apply(lambda s: (s == c).mean() * 100)
+                             for c in cats})
+    by_hour = pd.DataFrame({c: df.groupby("local_hour")["weather_cat"].apply(lambda s: (s == c).mean() * 100)
+                            for c in cats})
+    return by_month, by_hour
+
+
+def _split_months() -> list[tuple[float, str]]:
+    """Hranice val a test ako zlomkový mesiac (pre os mesiacov)."""
+    split = json.loads((C.DATA_PROCESSED / "split.json").read_text(encoding="utf-8"))
+    grid = pd.date_range(*C.PERIOD, freq="h", tz="UTC")
+    out = []
+    for name in ["val", "test"]:
+        t = grid[split[name][0]].tz_convert("America/New_York")
+        out.append((t.month + (t.day - 1) / t.days_in_month - 0.5, name))
+    return out
+
+
+def plot_seasonality(delay: pd.DataFrame, share: pd.DataFrame) -> plt.Figure:
+    fig = plt.figure(figsize=(12, 8.2))
+    gs = fig.add_gridspec(3, 3, height_ratios=[1, 1, 1.1], hspace=0.55, wspace=0.18)
+    months = delay.index.to_numpy()
+    ymax = np.nanmax(delay[C.AIRPORTS].to_numpy()) * 1.1
+    bounds = _split_months()
+    for k, ap in enumerate(C.AIRPORTS):
+        ax = fig.add_subplot(gs[k // 3, k % 3])
+        ax.plot(months, delay[ap], color="#2a78d6", lw=2, marker="o", ms=4)
+        for x, name in bounds:
+            ax.axvline(x, color=INK["axis"], lw=1, ls=":")
+        ax.set_ylim(0, ymax)
+        ax.set_xticks(range(1, 13))
+        ax.set_title(ap, loc="left", fontsize=10, color=INK["primary"])
+        style_axes(ax)
+        if k % 3:
+            ax.set_yticklabels([])
+        else:
+            ax.set_ylabel("priemer y (min)", color=INK["secondary"])
+    ax = fig.add_subplot(gs[2, :])
+    bottom = np.zeros(len(share))
+    for cat in [c for c in C.WEATHER_CATEGORIES if c != "Bez_javov"]:
+        ax.bar(share.index, share[cat], bottom=bottom, color=CAT_COLORS[cat], width=0.7,
+               edgecolor="white", linewidth=1, label=CAT_LABELS[cat])
+        bottom += share[cat].to_numpy()
+    for x, name in bounds:
+        ax.axvline(x, color=INK["axis"], lw=1, ls=":")
+        ax.text(x + 0.05, bottom.max() * 1.02, name, fontsize=8, color=INK["muted"])
+    ax.set_xticks(range(1, 13))
+    ax.set_xlabel("mesiac 2018 (lokálny čas letiska)", color=INK["secondary"])
+    ax.set_ylabel("podiel hodín (%)", color=INK["secondary"])
+    ax.set_title("Podiel letisko-hodín s počasím (bez „Bez javov“), všetky letiská", loc="left", fontsize=10,
+                 color=INK["primary"])
+    ax.legend(frameon=False, ncol=5, fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.22),
+              labelcolor=INK["secondary"])
+    style_axes(ax)
+    fig.suptitle("Sezónnosť 2018: priemerné meškanie podľa mesiaca (hore, iba hodiny s odletmi) a výskyt počasia "
+                 "(dole); bodkované čiary = začiatok val a test", x=0.01, ha="left", color=INK["primary"])
+    return fig
+
+
+def plot_weather_timing(by_month: pd.DataFrame, by_hour: pd.DataFrame) -> plt.Figure:
+    fig, axes = plt.subplots(1, 2, figsize=(12, 3.8), sharey=True)
+    for ax, tab, xl in [(axes[0], by_month, "mesiac 2018"), (axes[1], by_hour, "lokálna hodina letiska")]:
+        for cat in tab.columns:
+            ax.plot(tab.index, tab[cat], color=CAT_COLORS[cat], lw=2, marker="o", ms=3.5, label=CAT_LABELS[cat])
+            ax.annotate(CAT_LABELS[cat], (tab.index[-1], tab[cat].iloc[-1]), textcoords="offset points",
+                        xytext=(6, 0), va="center", fontsize=8.5, color=INK["secondary"])
+        ax.set_xlabel(xl, color=INK["secondary"])
+        style_axes(ax)
+    axes[0].set_xticks(range(1, 13))
+    axes[1].set_xticks(range(0, 24, 3))
+    axes[0].set_ylabel("podiel letisko-hodín (%)", color=INK["secondary"])
+    axes[0].legend(frameon=False, fontsize=9, labelcolor=INK["secondary"])
+    fig.suptitle("Kedy nastáva sneh a silný dážď: podiel hodín podľa mesiaca a podľa lokálnej hodiny (všetky letiská)",
+                 x=0.01, ha="left", color=INK["primary"])
+    fig.tight_layout()
+    return fig
+
+
+# --- 5. šírenie po trase: krížová korelácia ------------------------------------------------------------
+
+XCORR_CONDITIONS = {
+    "dobré (zdroj Bez javov)": "#898781",
+    "zlé na zdroji": "#2a78d6",
+    "zlé iba na zdroji, cieľ Bez javov": "#eb6834",
+}
+
+
+def anomalies(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Anomálie y = y − priemer(letisko × lokálna hodina × deň v týždni), iba y_mask = 1 (inak NaN).
+    Vráti široké tabuľky [čas × letisko]: anomálie a kategórie počasia."""
+    d = df.copy()
+    d["y_m"] = d["y"].where(d["y_mask"] == 1)
+    base = d.groupby(["airport", "local_hour", "dow"], observed=True)["y_m"].transform("mean")
+    d["anom"] = d["y_m"] - base
+    anom = d.pivot(index="timestamp", columns="airport", values="anom")[C.AIRPORTS]
+    cat = d.pivot(index="timestamp", columns="airport", values="weather_cat")[C.AIRPORTS].astype(str)
+    return anom, cat
+
+
+def lagged_xcorr(anom: pd.DataFrame, cat: pd.DataFrame, max_lag: int = 6) -> pd.DataFrame:
+    """Pearsonova korelácia anom_zdroj(t) a anom_cieľ(t + posun) pre susedné letiská v oboch smeroch.
+    Podmienky podľa počasia v čase t: zdroj Bez javov / zdroj iné / zdroj iné a cieľ Bez javov.
+    95 % interval cez Fisherovu transformáciu (autokorelácia ho robí užším, než by mal byť)."""
+    rows = []
+    pairs = [(u, v) for u, v in C.ROUTE_EDGES] + [(v, u) for u, v in C.ROUTE_EDGES]
+    for src, dst in pairs:
+        a_s, a_d = anom[src].to_numpy(), anom[dst].to_numpy()
+        clear_s, clear_d = (cat[src] == "Bez_javov").to_numpy(), (cat[dst] == "Bez_javov").to_numpy()
+        conds = {"dobré (zdroj Bez javov)": clear_s, "zlé na zdroji": ~clear_s,
+                 "zlé iba na zdroji, cieľ Bez javov": ~clear_s & clear_d}
+        for name, cond in conds.items():
+            for k in range(max_lag + 1):
+                x, y_ = a_s[: len(a_s) - k], a_d[k:]
+                ok = cond[: len(a_s) - k] & ~np.isnan(x) & ~np.isnan(y_)
+                n = int(ok.sum())
+                r = np.corrcoef(x[ok], y_[ok])[0, 1] if n > 3 else np.nan
+                se = 1 / np.sqrt(n - 3) if n > 3 else np.nan
+                rows.append({"zdroj": src, "ciel": dst, "podmienka": name, "posun_h": k, "n": n, "r": r,
+                             "ci_low": np.tanh(np.arctanh(r) - 1.96 * se), "ci_high": np.tanh(np.arctanh(r) + 1.96 * se)})
+    return pd.DataFrame(rows)
+
+
+def plot_xcorr(xc: pd.DataFrame) -> plt.Figure:
+    fig, axes = plt.subplots(len(C.ROUTE_EDGES), 2, figsize=(11, 12), sharex=True, sharey=True)
+    for i, (u, v) in enumerate(C.ROUTE_EDGES):
+        for j, (src, dst) in enumerate([(u, v), (v, u)]):
+            ax = axes[i, j]
+            for name, color in XCORR_CONDITIONS.items():
+                g = xc[(xc.zdroj == src) & (xc.ciel == dst) & (xc.podmienka == name)]
+                ax.fill_between(g.posun_h, g.ci_low, g.ci_high, color=color, alpha=0.12, lw=0)
+                ax.plot(g.posun_h, g.r, color=color, lw=2, marker="o", ms=3.5,
+                        ls="--" if name.startswith("dobré") else "-", label=name)
+            g3 = xc[(xc.zdroj == src) & (xc.ciel == dst) & (xc.podmienka.str.startswith("zlé iba"))]
+            ax.text(0.99, 0.95, f"n (zlé iba na zdroji) = {g3.n.min()}–{g3.n.max()}", transform=ax.transAxes,
+                    ha="right", va="top", fontsize=7.5, color=INK["muted"])
+            ax.axhline(0, color=INK["axis"], lw=0.8)
+            ax.set_title(f"{src} → {dst}", loc="left", fontsize=10, color=INK["primary"])
+            style_axes(ax)
+    for ax in axes[-1]:
+        ax.set_xlabel("posun (h): meškanie cieľa o k hodín neskôr", color=INK["secondary"])
+        ax.set_xticks(range(0, 7))
+    for ax in axes[:, 0]:
+        ax.set_ylabel("korelácia r", color=INK["secondary"])
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=9, ncol=3, loc="upper left", bbox_to_anchor=(0.01, 0.938),
+               labelcolor=INK["secondary"])
+    fig.suptitle("Šírenie meškania po trase: korelácia anomálií meškania susedných letísk s posunom 0–6 h\n"
+                 "(vľavo smer na východ, vpravo na západ; 95 % interval, hodiny s odletmi na oboch letiskách)",
+                 x=0.01, y=0.995, ha="left", color=INK["primary"])
+    fig.tight_layout(rect=(0, 0, 1, 0.915))
+    return fig
+
+
+# --- 6. Kruskal-Wallis + Dunn ------------------------------------------------------------------------
+
+def daily_table(df: pd.DataFrame) -> pd.DataFrame:
+    """Letisko × lokálny deň: priemer y (y_mask = 1) a prevládajúca kategória (najčastejšia medzi hodinami
+    s odletmi; pri zhode rozhoduje poradie priority z pravidla 7)."""
+    d = df[df["y_mask"] == 1]
+    prio = {c: i for i, c in enumerate(C.WEATHER_CATEGORIES)}
+
+    def dominant(s: pd.Series) -> str:
+        vc = s.astype(str).value_counts()
+        top = vc[vc == vc.max()].index
+        return min(top, key=prio.get)
+
+    g = d.groupby(["airport", "date"], observed=True)
+    out = pd.DataFrame({"y": g["y"].mean(), "hodin": g["y"].size(), "weather_cat": g["weather_cat"].agg(dominant)})
+    return out.reset_index()
+
+
+def kruskal_dunn(df: pd.DataFrame, min_group: int = 10) -> tuple[pd.DataFrame, dict]:
+    """Kruskal-Wallis medzi kategóriami (bez Ine) pre každé letisko aj spolu, na hodinách a na dňoch;
+    veľkosť efektu ε² = (H − k + 1) / (n − k); Dunn post-hoc s korekciou Holm."""
+    import scikit_posthocs as sp
+    from scipy.stats import kruskal
+
+    levels = {"hodiny": df[df["y_mask"] == 1][["airport", "weather_cat", "y"]].astype({"weather_cat": str}),
+              "dni": daily_table(df)[["airport", "weather_cat", "y"]]}
+    rows, dunn = [], {}
+    for level, data in levels.items():
+        data = data[data["weather_cat"].isin(MAIN_CATS)]
+        for scope in C.AIRPORTS + ["spolu"]:
+            d = data if scope == "spolu" else data[data["airport"] == scope]
+            sizes = d.groupby("weather_cat").size().reindex(MAIN_CATS, fill_value=0)
+            used = [c for c in MAIN_CATS if sizes[c] >= min_group]
+            d = d[d["weather_cat"].isin(used)]
+            H, p = kruskal(*[d.loc[d["weather_cat"] == c, "y"] for c in used])
+            n, k = len(d), len(used)
+            rows.append({"uroven": level, "letisko": scope, "n": n, "k": k, "H": H, "p": p,
+                         "epsilon2": (H - k + 1) / (n - k),
+                         **{f"n_{c}": int(sizes[c]) for c in MAIN_CATS}})
+            dm = sp.posthoc_dunn(d, val_col="y", group_col="weather_cat", p_adjust="holm")
+            dunn[(level, scope)] = dm.reindex(index=used, columns=used)
+    return pd.DataFrame(rows).set_index(["uroven", "letisko"]), dunn
+
+
+def _fmt_p(p: float) -> str:
+    return "<0,001" if p < 0.001 else fmt(p, 3)
+
+
+def plot_dunn(dunn: dict, summary: pd.DataFrame) -> plt.Figure:
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.6))
+    for ax, level in zip(axes, ["hodiny", "dni"]):
+        m = dunn[(level, "spolu")]
+        cats = list(m.index)
+        val = -np.log10(m.to_numpy(dtype=float).clip(1e-12))
+        np.fill_diagonal(val, np.nan)
+        im = ax.imshow(val, cmap=SEQ, vmin=0, vmax=6, aspect="auto")
+        for i in range(len(cats)):
+            for j in range(len(cats)):
+                if i == j:
+                    continue
+                p = m.iat[i, j]
+                rgba = im.cmap(im.norm(val[i, j]))
+                light = (0.299 * rgba[0] + 0.587 * rgba[1] + 0.114 * rgba[2]) >= 0.55
+                ax.text(j, i, _fmt_p(p), ha="center", va="center", fontsize=8,
+                        color=INK["primary"] if light else "white")
+        labels = [CAT_LABELS[c] for c in cats]
+        ax.set_xticks(range(len(cats)), labels, rotation=20)
+        ax.set_yticks(range(len(cats)), labels)
+        s = summary.loc[(level, "spolu")]
+        ax.set_title(f"{'Hodiny' if level == 'hodiny' else 'Dni (prevládajúce počasie)'}: n = {s.n:.0f}, "
+                     f"H = {fmt(s.H, 0)}, ε² = {fmt(s.epsilon2, 3)}", loc="left", fontsize=10, color=INK["primary"])
+        ax.tick_params(colors=INK["secondary"], length=0)
+        for sp_ in ax.spines.values():
+            sp_.set_visible(False)
+        cb = colorbar(fig, im, ax)
+        cb.set_label("−log10 p (Holm)", color=INK["secondary"])
+    fig.suptitle("Dunn post-hoc medzi kategóriami počasia, všetky letiská spolu (p-hodnoty po korekcii Holm)",
+                 x=0.01, ha="left", color=INK["primary"])
+    fig.tight_layout()
     return fig
