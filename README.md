@@ -77,6 +77,13 @@ python src/check_processed.py --dir data/dummy     # musí skončiť "FORMÁT OK
 ```
 
 torch nainštaluj **pred** `requirements.txt`, inak pip stiahne predvolený build z PyPI.
+
+**Úplne rovnaké prostredie** (aj všetky nepriame závislosti, napr. statsmodels pod scikit-posthocs): v kroku 2
+namiesto `requirements.txt` použi `pip install -r requirements-lock.txt` (vygenerované z `.venv` osoby A).
+Odporúčané pri rozdieloch vo výsledkoch medzi členmi tímu.
+
+**Kernel pre notebooky:** VS Code nájde `.venv` v koreni repa sám (vpravo hore *Select Kernel* → `.venv`).
+Pre Jupyter: `python -m ipykernel install --user --name apcd-flights --display-name "Python 3.11 (.venv APCD flights)"`.
 `torch_geometric` a `torch_geometric_temporal` (potrebuje B) doplní A do `requirements.txt` po nahlásení verzií od B.
 
 ## Spustenie
