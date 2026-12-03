@@ -10,7 +10,8 @@ Použitie:
 
 Výstupy v <results>/eval/: metrics_overall.csv, metrics_by_weather.csv, metrics_by_airport.csv,
 metrics_by_weather_airport.csv, wilcoxon_by_weather.csv (primárne, y_mask = 1) a rovnaké tabuľky
-s príponou _all_hours (doplnkovo, všetky hodiny).
+s príponou _all_hours (doplnkovo, všetky hodiny). Metriky: n, MAE, RMSE (pravidlo 9) a doplnkovo
+ME = priemer (y_pred − y_true), ktorý ukáže systematické nadhodnocovanie (> 0) alebo podhodnocovanie (< 0).
 """
 from __future__ import annotations
 
@@ -71,8 +72,9 @@ def make_baselines(data: Path, results: Path, horizon: int) -> None:
 
 
 def metrics(g: pd.DataFrame) -> pd.Series:
+    # ME = priemerná chyba (y_pred - y_true): doplnok k pravidlu 9, > 0 znamená systematické nadhodnocovanie
     e = g["y_pred"] - g["y_true"]
-    return pd.Series({"n": len(e), "MAE": e.abs().mean(), "RMSE": np.sqrt((e ** 2).mean())})
+    return pd.Series({"n": len(e), "MAE": e.abs().mean(), "RMSE": np.sqrt((e ** 2).mean()), "ME": e.mean()})
 
 
 def report(df: pd.DataFrame, out: Path, suffix: str) -> dict[str, pd.DataFrame]:
