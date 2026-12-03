@@ -172,6 +172,13 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Čiastočné riešenie: tretia krivka berie iba hodiny so zlým počasím na letisku-zdroji a s kategóriou Bez_javov na cieli v tom istom čase. Ak sa meškanie prenesie aj vtedy, ide skôr o šírenie po trase (lietadlá, posádky, regulácia toku) než o spoločný front. Stále to nevylučuje počasie, ktoré dataset na cieli nezaznamenal (napr. vietor), a pri malom n je odhad neistý.
 - Dopad: v správe hovoríme o „súvislosti s posunom“, nie o dokázanom šírení.
 
+### [Obmedzenie] Modely sa líšia nielen priestorom, ale aj rekurentnou bunkou
+- Dátum, autor: 2026-12-03, A
+- Čo: GConvGRU = GRU bunka (2 brány) + grafová konvolúcia (ChebConv, váhy hrán podľa vzdialenosti). ConvLSTM = LSTM bunka (3 brány + pamäťová bunka) + Conv2d na mriežke 1×6, kde sú všetci susedia rovnako ďaleko. Zadanie predpisuje práve tieto dva modely, takže sa súčasne líšia v dvoch veciach.
+- Dopad: rozdiel v presnosti nemožno celý pripísať grafu oproti mriežke. Časť môže byť rozdiel LSTM vs GRU a rozdiel v počte parametrov.
+- Ako zmierňujeme: rovnaké dáta, split, maska, loss, early stopping a rozpočet ladenia (pravidlá 5, 6, 9, 11). V správe uvedieme počet parametrov oboch modelov. Ak bude čas, ablácia B: GConvGRU bez váh hrán (edge_weight = 1), ktorá oddelí prínos skutočných vzdialeností.
+- Na obhajobu: „Porovnávame dva zavedené časopriestorové modely, ako zadanie žiada. Ich rozdiel je kombinácia priestorovej reprezentácie (graf vs mriežka) a typu bunky (GRU vs LSTM). Čistý vplyv grafu by vyžadoval porovnať napr. GConvGRU s ConvGRU, čo je mimo rozsahu zadania.“
+
 ---
 
 ## B – GConvGRU
