@@ -14,7 +14,7 @@ na vybraných dátach. Modely: GConvGRU a ConvLSTM.
 ## Tím a vetvy
 | Osoba | Úloha | Vetva | Smie zapisovať |
 | --- | --- | --- | --- |
-| A | dáta, analýza vplyvu počasia, vyhodnotenie | `data-analysis` | `data/processed/`, `src/config.py`, `src/check_processed.py`, `src/prepare_data.py`, `src/evaluate.py`, `notebooks/01_*`, `notebooks/02_*`, `CLAUDE.md`, `prompts/`, `README.md`, `requirements.txt`, `requirements-lock.txt` |
+| A | dáta, analýza vplyvu počasia, vyhodnotenie | `data-analysis` | `data/processed/`, `src/config.py`, `src/check_processed.py`, `src/check_env.py`, `src/prepare_data.py`, `src/evaluate.py`, `notebooks/01_*`, `notebooks/02_*`, `CLAUDE.md`, `prompts/`, `README.md`, `requirements.txt`, `requirements-lock.txt` |
 | B | GConvGRU | `gconvgru` | `src/gconvgru.py`, `src/train_gconvgru.py`, `results/pred_gconvgru_*.csv`, `results/gconvgru_*` |
 | C | ConvLSTM | `convlstm` | `src/convlstm.py`, `src/train_convlstm.py`, `results/pred_convlstm_*.csv`, `results/convlstm_*` |
 
@@ -67,8 +67,13 @@ B a C trénujú na skutočných dátach až keď `README.md` v `main` hlási **R
 `python src/check_processed.py` prejde. Dovtedy používajú `python src/make_dummy_data.py`
 (náhodné dáta v rovnakom formáte do `data/dummy/`).
 
+B a C začínajú vstupnou kontrolou `python src/check_env.py --role B|C` (Python a venv, verzie z `requirements.txt`,
+knižnice a test modelu, git vetva a aktuálnosť voči `origin/main`, stav dát). Na skutočných dátach trénujú až keď
+prejde bez ČAKAJ. Kontrolu opakujú po každom `git merge origin/main`.
+
 ## Užitočné príkazy
 ```bash
+python src/check_env.py --role A|B|C             # vstupná kontrola (prostredie, git, stav dát)
 python src/make_dummy_data.py                    # náhodné dáta do data/dummy/
 python src/check_processed.py --dir data/dummy   # validácia formátu (pravidlo 10)
 python src/check_processed.py                    # validácia skutočných dát v data/processed/

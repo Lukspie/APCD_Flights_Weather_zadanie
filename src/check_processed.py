@@ -201,6 +201,7 @@ def check(d: Path) -> None:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(errors="replace")  # presmerovaný výstup na Windowse (cp1250) nesmie padnúť na '≈'
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=str(C.DATA_PROCESSED))
     d = Path(ap.parse_args().dir)

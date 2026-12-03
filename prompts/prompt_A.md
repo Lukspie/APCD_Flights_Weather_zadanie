@@ -7,6 +7,8 @@ Pracuj vo vetve `data-analysis`. Plná verzia promptu (aj pre claude.ai chat) je
 - `src/config.py` – konštanty z pravidiel (letiská, graf, príznaky, prahy, split). Keď sa pravidlo zmení, meň ho tu.
 - `src/check_processed.py` – automatická časť gate (pravidlo 10). Dopĺňaj kontroly, ak pribudnú pravidlá.
 - `src/make_dummy_data.py` – náhodné dáta v správnom formáte pre B a C.
+- `src/check_env.py` – vstupná kontrola pre B a C (a A pred READY): prostredie, git, stav dát. Nič neinštaluje.
+- `src/prepare_data.py` + `notebooks/01_data_prep.ipynb` – spracovanie raw dát do `data/processed/`.
 - `src/evaluate.py` – MAE/RMSE podľa počasia, letiska a kombinácie, baselines (`--baselines`), Wilcoxon.
 
 ## Moja úloha
@@ -29,6 +31,7 @@ Prejdi so mnou každý bod a ukáž dôkaz:
 - [ ] K1, K2, K3 doplnené a potvrdené.
 - [ ] Každý (!) predpoklad overený v dátach, výsledok zapísaný v README.
 - [ ] `python src/check_processed.py` bez FAIL.
+- [ ] `python src/check_env.py --role A` prejde bez FAIL. Po prepnutí na READY musí `check_env.py` pre B aj C hlásiť stav dát OK.
 - [ ] Každá kategória počasia má v teste aspoň 50 vzoriek, alebo je dohodnuté iné delenie.
 - [ ] README: verzia dát, tabuľka verzií, prípadne odkaz na disk alebo LFS a SHA256.
 - [ ] Zápisník `docs/rozhodnutia_a_obmedzenia.md`, sekcia A, zodpovedá aktuálnym pravidlám a dátam.

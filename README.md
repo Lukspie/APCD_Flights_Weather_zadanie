@@ -46,6 +46,8 @@ notebooks/         01_data_prep, 02_eda_weather (A)
 docs/rozhodnutia_a_obmedzenia.md   zápisník rozhodnutí, obmedzení a otázok na obhajobu (pravidlo 15)
 src/config.py      konštanty z pravidiel (letiská, graf, príznaky, prahy)
 src/check_processed.py   automatická kontrola formátu dát (gate)
+src/check_env.py         vstupná kontrola prostredia, gitu a stavu dát (B, C; A pred READY)
+src/prepare_data.py      spracovanie raw dát do data/processed/ (volá ho notebook 01)
 src/make_dummy_data.py   náhodné dáta v správnom formáte
 src/evaluate.py    metriky podľa počasia + baselines + Wilcoxon
 src/gconvgru.py, src/train_gconvgru.py   (B)
@@ -71,6 +73,10 @@ pip install -r requirements.txt
 python src/make_dummy_data.py --with-preds
 python src/check_processed.py --dir data/dummy     # musí skončiť "FORMÁT OK"
 ```
+
+**B a C začínajú príkazom `python src/check_env.py --role B` (resp. `--role C`)** – vstupná kontrola overí Python a venv,
+verzie z `requirements.txt`, knižnice a test modelu, git vetvu a stav dát. Nič neinštaluje, iba vypíše, čo chýba,
+a navrhnuté príkazy. Exit kód 0 = OK, 1 = chýba prostredie, 2 = čakaj na READY (dovtedy iba dummy dáta).
 
 torch nainštaluj **pred** `requirements.txt`, inak pip stiahne predvolený build z PyPI.
 

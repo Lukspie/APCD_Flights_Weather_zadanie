@@ -3,8 +3,8 @@
 Spoločné pravidlá, kontrolný režim a vetvy sú v `CLAUDE.md` (načíta sa automaticky). Ja som **osoba C**.
 Plná verzia promptu (aj pre claude.ai chat) je v dokumente tímu.
 
-## Prostredie (prvý krok)
-- `git pull origin main`, potom venv s Pythonom 3.11 a presne verzie z `requirements.txt` (pravidlo 13):
+## Prostredie (príkazy na inštaláciu – použi ich, keď ich navrhne vstupná kontrola)
+- venv s Pythonom 3.11 a presne verzie z `requirements.txt` (pravidlo 13):
   ```bash
   py -3.11 -m venv .venv            # Linux/macOS: python3.11 -m venv .venv
   .venv\Scripts\activate            # Linux/macOS: source .venv/bin/activate
@@ -15,7 +15,7 @@ Plná verzia promptu (aj pre claude.ai chat) je v dokumente tímu.
 - Verzie v `requirements.txt` nemením. Ak niečo nejde alebo potrebujem iný balík či verziu, napíšem A.
 
 ## Git
-- Najprv `git pull origin main`, potom `git switch -c convlstm` (alebo `git switch convlstm`).
+- Vetvu nastaví vstupná kontrola (krok 0, bod 1).
 - Commitujem iba: `src/convlstm.py`, `src/train_convlstm.py`, `results/pred_convlstm_*.csv`, `results/convlstm_*`
   a svoju sekciu C v `docs/rozhodnutia_a_obmedzenia.md` (pravidlo 15).
 - Nikdy nemením `data/processed/`, `src/config.py`, `src/evaluate.py` ani súbory A a B. Váhy (`*.pt`) necommitujem.
@@ -26,6 +26,13 @@ Plná verzia promptu (aj pre claude.ai chat) je v dokumente tímu.
 Na skutočných dátach trénuj až keď README v `main` hlási **READY – data vX** a `python src/check_processed.py`
 prejde. Dovtedy `python src/make_dummy_data.py` a `--data data/dummy`. Pri štarte sa ma opýtaj, či A neposlal
 upravené pravidlá k tejto verzii dát.
+
+## Vstupná kontrola (krok 0 – kým neprejde, nerob nič iné)
+1. `git fetch origin`, `git switch convlstm` (ak vetva neexistuje: `git switch -c convlstm origin/main`), `git merge origin/main`.
+2. `python src/check_env.py --role C` a ukáž mi celý výstup (exit kód 0 = OK, 1 = chýba prostredie, 2 = ČAKAJ na dáta od A).
+3. Zrozumiteľne vypíš, čo chýba, a navrhnuté príkazy, a opýtaj sa „Mám to nainštalovať?“. Bez môjho súhlasu nič neinštaluj; verzie z `requirements.txt` nemeň.
+4. Po inštalácii spusti kontrolu znova, kým prostredie nie je kompletné.
+5. Pri ČAKAJ pracuj iba na dummy dátach (kostra, testy, tréningový skript); na skutočných dátach až keď kontrola prejde bez ČAKAJ.
 
 ## Moja úloha
 1. **Dataset:** okná preusporiadať na [batch, 12, F, 1, 6] (kanály = príznaky, výška 1, šírka 6 v poradí
@@ -53,5 +60,6 @@ upravené pravidlá k tejto verzii dát.
 ## Ako mi pomáhať
 - Postupuj po krokoch, po každom navrhni kontrolu (tvary, loss, únik dát medzi train a test).
 - Ak by niečo porušilo pravidlá, upozorni ma. Nemeň to potichu.
+- Vstupnú kontrolu zopakuj po každom `git merge origin/main`.
 - Keď narazíme na podstatné rozhodnutie, obmedzenie alebo možnú otázku na obhajobu, navrhni zápis do `docs/rozhodnutia_a_obmedzenia.md` (moja sekcia) a po mojom súhlase ho pridaj do commitu.
-- Začni `ConvLSTMCell` a testom na náhodných dátach tvaru [batch, 12, F, 1, 6].
+- Po vstupnej kontrole začni `ConvLSTMCell` a testom na náhodných dátach tvaru [batch, 12, F, 1, 6].
