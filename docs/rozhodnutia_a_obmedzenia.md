@@ -78,10 +78,29 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Prečo: okno obsahuje iba minulosť, takže nevzniká únik dát, a oba modely sa hodnotia na rovnakých hodinách.
 - Dopad: pravidlo 6.
 
-### [Rozhodnutie] Plánovaný prílet v UTC = plánovaný odlet v UTC + CRSElapsedTime
+### [Rozhodnutie] Dátum príletu cez CRSElapsedTime
 - Dátum, autor: 2026-12-03, A
-- Čo: avg_arr_delay sa priraďuje k hodine plánovaného príletu vypočítanej z odletu a plánovanej dĺžky letu.
-- Prečo: CRSArrTime je lokálny čas cieľa s dátumom dňa odletu; pri nočných letoch by sa prílet zaradil o 24 h skôr.
+- Čo: plánovaný prílet = CRSArrTime v pásme cieľa; dátum (FlightDate + k dní, k ∈ {−1, 0, 1}) sa určí tak, aby zodpovedal CRSElapsedTime (rozdiel prílet − odlet − CRSElapsedTime v naivnom lokálnom čase musí ležať v [−12 h, +12 h); rozdiel pásiem v USA je najviac ±6 h). Overené na letoch medzi našimi 6 letiskami proti „odlet v UTC + CRSElapsedTime" (požiadavka 100 % zhody).
+- Prečo / dôkaz: CRSArrTime má dátum dňa odletu (nočné lety by sa zaradili o 24 h skôr); 84,2 % príletov (z 948 412) je z letísk mimo našich 6, ktorých časové pásmo nepoznáme, takže vzorec „odlet v UTC + CRSElapsedTime" sa na ne nedá použiť priamo. Alternatíva (pásmo zo súradníc cez timezonefinder) by pridala závislosť.
+- Dopad: pravidlo 4 (avg_arr_delay), `src/prepare_data.py`.
+
+### [Rozhodnutie] Letové príznaky orezané ako y, hodina bez príletov = 0
+- Dátum, autor: 2026-12-03, A
+- Čo: avg_dep_delay a avg_arr_delay sú orezané na [−30, 300] rovnako ako y. Hodina bez odletov má avg_dep_delay = 0, hodina bez príletov avg_arr_delay = 0.
+- Prečo / dôkaz: bez orezania by extrémy z hodín s jedným letom (napr. 1020 min) skreslili z-score celého príznaku. Nula pre hodinu bez letov zodpovedá pravidlu 3 a o prázdnej hodine informuje n_flights = 0.
+- Dopad: pravidlo 4; avg_dep_delay v čase t je rovné y v čase t (vstup obsahuje aj minulé hodnoty cieľa).
+
+### [Rozhodnutie] Časové príznaky a hourmean baseline podľa lokálneho času letiska
+- Dátum, autor: 2026-12-03, A
+- Čo: hour_sin/cos a dow_sin/cos sa počítajú z lokálneho času letiska (ORD a DTW/ET pásma podľa `config.AIRPORT_TZ`), rovnako hourmean baseline v `evaluate.py`.
+- Prečo: letový poriadok sa riadi lokálnym časom; v UTC by sa denný profil pri prechode letného času posunul o hodinu. Train je prevažne v letnom čase a test (11–12) v zimnom, takže hourmean podľa UTC hodiny by bol v teste posunutý.
+- Dopad: pravidlá 4 a 9.
+
+### [Rozhodnutie] precip_in podľa podielu minút v hodine
+- Dátum, autor: 2026-12-03, A
+- Čo: zrážky udalosti (Precipitation(in)) sa rozdelia na hodiny podľa podielu minút, ktoré udalosť strávi v danej hodine (napr. udalosť 10:50–12:10 s 0,8 in dá 10:00 → 0,1, 11:00 → 0,6, 12:00 → 0,1).
+- Prečo: rovnomerné delenie na dotknuté hodiny by krátkemu presahu do hodiny pripísalo rovnaký diel ako celej hodine.
+- Dopad: pravidlo 4.
 
 ### [Rozhodnutie] Pripnuté verzie knižníc
 - Dátum, autor: 2026-12-03, A

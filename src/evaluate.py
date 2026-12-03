@@ -47,20 +47,22 @@ def make_baselines(data: Path, results: Path, horizon: int) -> None:
     t0, t1 = split["test"]
     targets = np.arange(max(t0, C.WINDOW - 1 + horizon), t1)
 
-    # priemer letisko x hodina dňa iba z hodín s letmi (y_mask = 1); bez nich priemer letiska z train časti
+    # priemer letisko x lokálna hodina dňa letiska (pravidlo 9) iba z hodín s letmi (y_mask = 1);
+    # bez nich priemer letiska z train časti
     tr0, tr1 = split["train"]
-    hours = ts.dt.hour.to_numpy()
+    hours = np.stack([ts.dt.tz_convert(C.AIRPORT_TZ[ap]).dt.hour.to_numpy() for ap in C.AIRPORTS], axis=1)  # [T, 6]
     y_tr, m_tr, h_tr = y[tr0:tr1], y_mask[tr0:tr1], hours[tr0:tr1]
     node_mean = np.array([y_tr[m_tr[:, n], n].mean() if m_tr[:, n].any() else 0.0 for n in range(C.N_NODES)])
     hour_mean = np.tile(node_mean, (24, 1))
     for h in range(24):
         for n in range(C.N_NODES):
-            sel = (h_tr == h) & m_tr[:, n]
+            sel = (h_tr[:, n] == h) & m_tr[:, n]
             if sel.any():
                 hour_mean[h, n] = y_tr[sel, n].mean()
 
     stamp = ts.dt.strftime("%Y-%m-%dT%H:%M:%SZ").to_numpy()
-    for name, pred_fn in [("persistence", lambda t: y[t - horizon]), ("hourmean", lambda t: hour_mean[hours[t]])]:
+    nodes = np.arange(C.N_NODES)
+    for name, pred_fn in [("persistence", lambda t: y[t - horizon]), ("hourmean", lambda t: hour_mean[hours[t], nodes])]:
         rows = [(stamp[t], ap, float(y[t, n]), float(pred_fn(t)[n]), name)
                 for t in targets for n, ap in enumerate(C.AIRPORTS)]
         out = results / f"pred_{name}_h{horizon}.csv"
