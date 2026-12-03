@@ -4,6 +4,7 @@ Tímový projekt: vplyv počasia na meškania letov na trase ORD → DTW → CLE
 a porovnanie presnosti GConvGRU a ConvLSTM pri rôznych typoch počasia.
 
 Spoločné pravidlá sú v [`CLAUDE.md`](CLAUDE.md), úlohy jednotlivých osôb v [`prompts/`](prompts/).
+Rozhodnutia, obmedzenia a otázky na obhajobu: [`docs/rozhodnutia_a_obmedzenia.md`](docs/rozhodnutia_a_obmedzenia.md).
 
 ## Stav dát
 
@@ -29,17 +30,11 @@ SHA256: [DOPLŇ alebo zmaž]
 
 | Pravidlo | Predpoklad | Výsledok overenia v dátach | Zmena pravidla? |
 | --- | --- | --- | --- |
-| 3 | Orezanie y na [-30, 300] min | | |
+| 3 | Orezanie y na [-30, 300] min; hodiny bez odletov | Hodinové priemery DepDelay (38 759 letisko-hodín s letmi, 2018): p0,1 −14, p1 −8, medián 4,8, p99 122, p99,9 244 min, min −25, max 1020. Mimo [−30, 300] je 20 hodín (0,05 %), všetky nad 300 (9 z nich má 1–2 lety). Hodiny s n_flights = 0: ORD 24 %, DTW 26 %, CLE 32 %, PHL 27 %, LGA 26 %, BOS 22 %; takmer všetky lokálne 23:00–04:59 (cez deň < 1 %). 130 nulových hodín malo naplánované lety, všetky zrušené (snehové búrky, napr. 2018-01-04, 2018-03-02, 2018-03-13, 2018-03-21). Lety sú od 1. 1. 2018 lokálneho času -> 00:00–05:59 UTC 1. 1. by boli falošné nuly. | ÁNO – potvrdené: hranice [−30, 300] ponechané; pridaná `y_mask` (pravidlá 3, 9, 10, 11), rad od 2018-01-01 06:00 UTC (pravidlo 2) |
 | 4 | Stĺpce príznakov existujú (teplota, vietor, viditeľnosť, zrážky) | NIE. Počasie sú udalosti: Type (Rain, Snow, Fog, Storm, Hail, Cold, Precipitation), Severity, StartTime(UTC), EndTime(UTC), Precipitation(in), AirportCode (KORD…). Teplota, vietor ani viditeľnosť nie sú. | ÁNO – potvrdené, pravidlo prepísané (CLAUDE.md, config.py) |
-| 6 | Každá kategória počasia má v teste ≥ 50 vzoriek | Test 70/15/15 začína 2018-11-07 06:00 UTC. Letisko-hodiny v teste: Rain_Light 946, Snow 544, Fog 358, Rain_ModHeavy 192, Other (Storm+Hail+Cold+Precipitation) 7. | `Ine` iba informatívne; po spracovaní overiť cez check_processed.py |
+| 6 | Každá kategória počasia (okrem `Ine`) má v teste ≥ 50 vzoriek | Rad 2018-01-01 06:00 až 2018-12-31 23:00 UTC (T = 8754), test 70/15/15 začína 2018-11-07 06:00 UTC (1314 h). Odhad z raw dát, letisko-hodiny všetky / s y_mask = 1: Sneh 542 / 391, Hmla 330 / 256, Dazd_silny 187 / 144, Dazd_slaby 740 / 524, Bez_javov 6078 / 4534, Ine 7 / 6. | Splnené na odhade (min. 144); definitívne po spracovaní cez `check_processed.py` (ráta y_mask = 1). Okná: cieľ v danej časti, vstup smie siahať do predchádzajúcej – potvrdené |
 | 7 | Búrka a sneh sa dajú rozpoznať, jednotky viditeľnosti a vetra, prahy | Kategórie sú priamo v stĺpci Type, prahy netreba. Storm za 2018 na 6 letiskách iba 13 udalostí, Hail 16, Cold 4 – na porovnanie príliš málo. Udalosť trvá medián 1 h (max 56 h). | ÁNO – potvrdené, pravidlo prepísané (CLAUDE.md, config.py) |
 | 8 | Súradnice letísk v `src/config.py` | Nahradené hodnotami z `data/raw/airports_lookup.csv` | nie |
-
-## Návrhy zmien pravidiel (čakajú na potvrdenie v kroku 5)
-
-| Pravidlo | Návrh | Dopad |
-| --- | --- | --- |
-| 6 | „Cieľová hodina musí ležať v danej časti. Vstupné okno (t-11..t) smie siahať do predchádzajúcej časti, lebo obsahuje iba minulosť.“ | `evaluate.py` už tak funguje; všetky modely majú rovnaký počet testovacích vzoriek. V prompte B sa mení riadok „Okná nesmú prekročiť hranice častí“. |
 
 ## Štruktúra
 
@@ -48,6 +43,7 @@ data/raw/          raw datasety (NIE sú v gite)
 data/processed/    spoločné súbory podľa pravidla 10 (zapisuje iba A)
 data/dummy/        náhodné dáta na testovanie (NIE sú v gite)
 notebooks/         01_data_prep, 02_eda_weather (A)
+docs/rozhodnutia_a_obmedzenia.md   zápisník rozhodnutí, obmedzení a otázok na obhajobu (pravidlo 15)
 src/config.py      konštanty z pravidiel (letiská, graf, príznaky, prahy)
 src/check_processed.py   automatická kontrola formátu dát (gate)
 src/make_dummy_data.py   náhodné dáta v správnom formáte

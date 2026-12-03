@@ -27,18 +27,29 @@ def make(hours: int, out_dir, with_preds: bool) -> None:
     X = rng.standard_normal((hours, C.N_NODES, F)).astype(np.float32)
     y = np.clip(rng.gamma(1.5, 12.0, size=(hours, C.N_NODES)) - 5, *C.Y_CLIP).astype(np.float32)
 
+    # pravidlo 3: hodiny bez odletov (noc 05–09 UTC + občas celý deň zrušený) -> y = 0, n_flights = 0, y_mask = 0
+    night = np.isin(ts.hour, [5, 6, 7, 8, 9])[:, None]
+    y_mask = (~night & (rng.random((hours, C.N_NODES)) > 0.01)).astype(np.uint8)
+    y[y_mask == 0] = 0.0
+    n_flights = (rng.poisson(20, size=(hours, C.N_NODES)) + 1) * y_mask
+
     n_train = int(hours * C.SPLIT_RATIOS[0])
     n_val = int(hours * C.SPLIT_RATIOS[1])
     split = {"train": [0, n_train], "val": [n_train, n_train + n_val], "test": [n_train + n_val, hours],
              "note": "polootvorené intervaly [od, do) nad indexmi timestamps.csv"}
+
+    # n_flights normalizovaný z-score z train časti ako v skutočných dátach (pravidlo 4)
+    i_n = C.FEATURES.index("n_flights")
+    n_mean, n_std = float(n_flights[:n_train].mean()), float(n_flights[:n_train].std())
+    X[:, :, i_n] = (n_flights - n_mean) / n_std
 
     edge_index, edge_weight = C.build_graph()
     meta = {
         "data_version": "dummy",
         "airports": C.AIRPORTS,
         "features": C.FEATURES,
-        "feature_mean": [0.0] * F,
-        "feature_std": [1.0] * F,
+        "feature_mean": [n_mean if i == i_n else 0.0 for i in range(F)],
+        "feature_std": [n_std if i == i_n else 1.0 for i in range(F)],
         "edge_index": edge_index,
         "edge_weight": edge_weight,
         "window": C.WINDOW,
@@ -56,6 +67,7 @@ def make(hours: int, out_dir, with_preds: bool) -> None:
 
     np.save(out_dir / "X.npy", X)
     np.save(out_dir / "y.npy", y)
+    np.save(out_dir / "y_mask.npy", y_mask)
     pd.DataFrame({"idx": range(hours), "timestamp": ts.strftime("%Y-%m-%dT%H:%M:%SZ")}).to_csv(
         out_dir / "timestamps.csv", index=False)
     (out_dir / "split.json").write_text(json.dumps(split, indent=2), encoding="utf-8")
@@ -66,7 +78,7 @@ def make(hours: int, out_dir, with_preds: bool) -> None:
         res = out_dir / "results"
         res.mkdir(exist_ok=True)
         t0, t1 = split["test"]
-        idx = np.arange(max(t0, C.WINDOW), t1)  # cieľové hodiny v teste
+        idx = np.arange(max(t0, C.WINDOW), t1)  # všetky cieľové hodiny v teste, aj s y_mask = 0 (pravidlo 10)
         for model, noise in [("gconvgru", 8.0), ("convlstm", 10.0)]:
             rows = []
             for t in idx:
