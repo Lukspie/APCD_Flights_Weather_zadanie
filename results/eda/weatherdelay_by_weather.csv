@@ -1,0 +1,7 @@
+weather_cat,lety,s_WeatherDelay_pct,WeatherDelay_na_let,NASDelay_na_let,DepDelay_priemer,podiel_letov_pct,podiel_minut_WeatherDelay_pct
+Ine,1624,8.1897,4.5536,8.3467,40.7073,0.1712,0.9452
+Sneh,30967,11.1021,4.3499,11.6408,23.6055,3.2644,17.2167
+Hmla,28624,2.0298,1.4892,4.0226,12.0927,3.0174,5.4484
+Dazd_silny,18227,8.1143,3.4772,9.3048,35.1175,1.9214,8.1007
+Dazd_slaby,87510,3.8258,1.7908,6.4651,19.761,9.2249,20.0304
+Bez_javov,781672,0.8199,0.483,3.217,9.3432,82.4006,48.2587

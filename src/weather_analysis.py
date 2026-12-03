@@ -136,7 +136,8 @@ def route_map() -> tuple[plt.Figure, pd.DataFrame]:
         ax.plot([lo1, lo2], [la1, la2], color=INK["axis"], lw=2 + 3 * e["vaha"], solid_capstyle="round", zorder=1)
         # popis pri strede hrany, posunutý kolmo na hranu (na stranu "pod" hranou)
         dx, dy = (lo2 - lo1) * kx, la2 - la1
-        side = -1 if (u, v) == ("DTW", "CLE") else 1   # DTW–CLE nad hranou, aby nekolidoval s ORD–DTW
+        # DTW–CLE a LGA–BOS nad hranou: aby nekolidovali s ORD–DTW a s pravým okrajom
+        side = -1 if (u, v) in {("DTW", "CLE"), ("LGA", "BOS")} else 1
         nx, ny = side * dy / np.hypot(dx, dy), -side * dx / np.hypot(dx, dy)
         ax.annotate(f"{e['km']:.0f} km · váha {fmt(e['vaha'], 2)}", ((lo1 + lo2) / 2, (la1 + la2) / 2),
                     textcoords="offset points", xytext=(14 * nx, 14 * ny),
@@ -517,5 +518,146 @@ def plot_dunn(dunn: dict, summary: pd.DataFrame) -> plt.Figure:
         cb.set_label("−log10 p (Holm)", color=INK["secondary"])
     fig.suptitle("Dunn post-hoc medzi kategóriami počasia, všetky letiská spolu (p-hodnoty po korekcii Holm)",
                  x=0.01, ha="left", color=INK["primary"])
+    fig.tight_layout()
+    return fig
+
+
+# --- 7. a 8. úroveň letov: zrušené lety a WeatherDelay ------------------------------------------------
+
+def flights_with_weather(cache: bool = True) -> pd.DataFrame:
+    """Odlety zo 6 letísk v rade (pravidlo 2) s kategóriou počasia letiska v hodine plánovaného odletu
+    (aj hodiny s y_mask = 0). Zdroj: data/interim/flights_6ap.parquet cez prepare_data (nie je v gite)."""
+    import prepare_data as P
+
+    f = P.add_utc_times(P.load_flights(cache))
+    f = f[f["Origin"].isin(C.AIRPORTS)].copy()
+    f["timestamp"] = f["dep_utc"].dt.floor("h")
+    start, end = (pd.Timestamp(x, tz="UTC") for x in C.PERIOD)
+    f = f[(f["timestamp"] >= start) & (f["timestamp"] <= end)]
+    labels = pd.read_csv(C.DATA_PROCESSED / "weather_labels.csv")
+    labels["timestamp"] = pd.to_datetime(labels["timestamp"], utc=True)
+    f = f.rename(columns={"Origin": "airport"}).merge(labels, on=["timestamp", "airport"], how="left",
+                                                      validate="many_to_one")
+    f["weather_cat"] = pd.Categorical(f["weather_cat"], categories=C.WEATHER_CATEGORIES, ordered=True)
+    f["airport"] = pd.Categorical(f["airport"], categories=C.AIRPORTS, ordered=True)
+    f["date"] = pd.concat([f.loc[f["airport"] == ap, "dep_utc"].dt.tz_convert(C.AIRPORT_TZ[ap]).dt.date
+                           for ap in C.AIRPORTS]).reindex(f.index)
+    f["code_B"] = f["Cancelled"] & (f["CancellationCode"] == "B")
+    return f[["airport", "timestamp", "date", "weather_cat", "Cancelled", "Diverted", "CancellationCode", "code_B",
+              "DepDelay", "ArrDelay", "WeatherDelay", "NASDelay", "CarrierDelay", "LateAircraftDelay"]]
+
+
+def cancellation_rates(fw: pd.DataFrame) -> pd.DataFrame:
+    """Podiel zrušených z plánovaných odletov (%) a podiel zrušení s kódom B (počasie) podľa kategórie × letiska."""
+    def agg(g):
+        return pd.Series({"planovane": len(g), "zrusene": int(g["Cancelled"].sum()),
+                          "zrusene_pct": g["Cancelled"].mean() * 100,
+                          "kod_B_z_zrusenych_pct": g["code_B"].sum() / max(g["Cancelled"].sum(), 1) * 100})
+    t = fw.groupby(["weather_cat", "airport"], observed=False).apply(agg, include_groups=False)
+    s = fw.groupby("weather_cat", observed=False).apply(agg, include_groups=False)
+    s = s.assign(airport="spolu").set_index("airport", append=True)
+    return pd.concat([t, s]).sort_index()
+
+
+def top_cancel_days(fw: pd.DataFrame, k: int = 12) -> pd.DataFrame:
+    """Letisko-dni s najviac zrušenými odletmi: plánované, zrušené, podiel, kód B a hodiny počasia v ten deň."""
+    g = fw.groupby(["airport", "date"], observed=True)
+    days = pd.DataFrame({"planovane": g.size(), "zrusene": g["Cancelled"].sum(), "kod_B": g["code_B"].sum()})
+    days["zrusene_pct"] = days["zrusene"] / days["planovane"] * 100
+    top = days.sort_values("zrusene", ascending=False).head(k)
+    wcat = fw.drop_duplicates(["airport", "timestamp"]).groupby(["airport", "date"], observed=True)["weather_cat"]
+    top["pocasie_hodiny"] = [", ".join(f"{CAT_LABELS[c]} {n}" for c, n in wcat.get_group(i).value_counts().items()
+                                       if n > 0 and c != "Bez_javov") or "–" for i in top.index]
+    return top
+
+
+def plot_cancellations(tab: pd.DataFrame) -> plt.Figure:
+    cols = C.AIRPORTS + ["spolu"]
+    rate = tab["zrusene_pct"].unstack("airport").reindex(index=C.WEATHER_CATEGORIES, columns=cols)
+    plan = tab["planovane"].unstack("airport").reindex(index=C.WEATHER_CATEGORIES, columns=cols)
+    fig, (ax, ax2) = plt.subplots(1, 2, figsize=(13, 4.2), gridspec_kw={"width_ratios": [1.6, 1]})
+    im = ax.imshow(rate.where(plan >= 100).to_numpy(dtype=float), cmap=SEQ, aspect="auto", vmin=0)
+    for i in range(rate.shape[0]):
+        for j in range(rate.shape[1]):
+            if plan.iat[i, j] < 100:
+                ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, color="#f0efec", zorder=2))
+                ax.text(j, i, f"n={plan.iat[i, j]:.0f}", ha="center", va="center", fontsize=7.5, color=INK["muted"], zorder=3)
+                continue
+            v = rate.iat[i, j]
+            rgba = im.cmap(im.norm(v))
+            light = (0.299 * rgba[0] + 0.587 * rgba[1] + 0.114 * rgba[2]) >= 0.55
+            ax.text(j, i, f"{fmt(v)} %\nn={plan.iat[i, j]:.0f}", ha="center", va="center", fontsize=7.5,
+                    color=INK["primary"] if light else "white", zorder=3)
+    ax.set_xticks(range(len(cols)), cols)
+    ax.set_yticks(range(len(C.WEATHER_CATEGORIES)), [CAT_LABELS[c] for c in C.WEATHER_CATEGORIES])
+    ax.axvline(len(C.AIRPORTS) - 0.5, color=SURFACE, lw=3)
+    ax.set_title("Zrušené z plánovaných odletov (%), n = plánované odlety (sivé: n < 100)", loc="left", fontsize=10,
+                 color=INK["primary"])
+    ax.tick_params(colors=INK["secondary"], length=0)
+    for s in ax.spines.values():
+        s.set_visible(False)
+    colorbar(fig, im, ax)
+
+    s = tab.xs("spolu", level="airport").reindex(C.WEATHER_CATEGORIES)
+    y = np.arange(len(s))
+    ax2.barh(y, s["kod_B_z_zrusenych_pct"], color=[CAT_COLORS[c] for c in s.index], height=0.6)
+    for yi, (v, n) in enumerate(zip(s["kod_B_z_zrusenych_pct"], s["zrusene"])):
+        ax2.text(v + 1, yi, f"{fmt(v, 0)} % (z {n:.0f})", va="center", fontsize=8, color=INK["secondary"])
+    style_axes(ax2, grid_axis="x")   # pred set_yticks: formátovač čiarky by prepísal názvy kategórií
+    ax2.set_yticks(y, [CAT_LABELS[c] for c in s.index])
+    ax2.invert_yaxis()
+    ax2.set_xlim(0, 115)
+    ax2.set_xlabel("podiel zrušení s kódom B – počasie (%)", color=INK["secondary"])
+    ax2.set_title("Aké príčiny uviedli aerolinky (všetky letiská)", loc="left", fontsize=10, color=INK["primary"])
+    fig.suptitle("Zrušené odlety podľa počasia v hodine plánovaného odletu, 2018 (vrátane hodín bez odletov)",
+                 x=0.01, ha="left", color=INK["primary"])
+    fig.tight_layout()
+    return fig
+
+
+def weatherdelay_summary(fw: pd.DataFrame) -> pd.DataFrame:
+    """Lietané odlety: podiel s WeatherDelay > 0, priemerné WeatherDelay a NASDelay na let (NaN = 0, vyplnené iba pri
+    ArrDelay ≥ 15) a podiel kategórie na letoch a na všetkých minútach WeatherDelay."""
+    fl = fw[~fw["Cancelled"] & ~fw["Diverted"]].copy()
+    for c in ["WeatherDelay", "NASDelay"]:
+        fl[c] = fl[c].fillna(0)
+    g = fl.groupby("weather_cat", observed=False)
+    t = pd.DataFrame({"lety": g.size(),
+                      "s_WeatherDelay_pct": g["WeatherDelay"].apply(lambda s: (s > 0).mean() * 100),
+                      "WeatherDelay_na_let": g["WeatherDelay"].mean(),
+                      "NASDelay_na_let": g["NASDelay"].mean(),
+                      "DepDelay_priemer": g["DepDelay"].mean()})
+    t["podiel_letov_pct"] = t["lety"] / t["lety"].sum() * 100
+    t["podiel_minut_WeatherDelay_pct"] = g["WeatherDelay"].sum() / fl["WeatherDelay"].sum() * 100
+    return t
+
+
+def plot_weatherdelay(t: pd.DataFrame) -> plt.Figure:
+    t = t.reindex(C.WEATHER_CATEGORIES)
+    labels = [CAT_LABELS[c] for c in t.index]
+    y = np.arange(len(t))
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(13, 3.8), sharey=True)
+    colors = [CAT_COLORS[c] for c in t.index]
+    ax1.barh(y, t["s_WeatherDelay_pct"], color=colors, height=0.6)
+    for yi, v in enumerate(t["s_WeatherDelay_pct"]):
+        ax1.text(v, yi, f" {fmt(v)} %", va="center", fontsize=8, color=INK["secondary"])
+    ax1.set_title("Lety s WeatherDelay > 0 (%)", loc="left", fontsize=10, color=INK["primary"])
+    h = 0.36
+    ax2.barh(y - h / 2, t["WeatherDelay_na_let"], height=h, color="#2a78d6", label="WeatherDelay")
+    ax2.barh(y + h / 2, t["NASDelay_na_let"], height=h, color="#898781", label="NASDelay")
+    ax2.legend(frameon=False, fontsize=8, loc="lower right", labelcolor=INK["secondary"])
+    ax2.set_title("Priemerné minúty na lietaný let", loc="left", fontsize=10, color=INK["primary"])
+    ax3.barh(y - h / 2, t["podiel_letov_pct"], height=h, color="#c3c2b7", label="podiel letov")
+    ax3.barh(y + h / 2, t["podiel_minut_WeatherDelay_pct"], height=h, color="#2a78d6", label="podiel minút WeatherDelay")
+    for yi, v in enumerate(t["podiel_minut_WeatherDelay_pct"]):
+        ax3.text(v, yi + h / 2, f" {fmt(v, 0)} %", va="center", fontsize=8, color=INK["secondary"])
+    ax3.legend(frameon=False, fontsize=8, loc="upper right", labelcolor=INK["secondary"])
+    ax3.set_title("Kde sú minúty WeatherDelay (%)", loc="left", fontsize=10, color=INK["primary"])
+    for ax in (ax1, ax2, ax3):
+        style_axes(ax, grid_axis="x")
+    ax1.set_yticks(y, labels)
+    ax1.invert_yaxis()
+    fig.suptitle("WeatherDelay (príčina uvedená aerolinkou, iba pri prílete s meškaním ≥ 15 min) podľa našej kategórie "
+                 "počasia v hodine odletu", x=0.01, ha="left", color=INK["primary"])
     fig.tight_layout()
     return fig
