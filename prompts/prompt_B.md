@@ -50,6 +50,8 @@ upravené pravidlá k tejto verzii dát.
 5. **Test raz:** najlepší model podľa val MAE -> `results/pred_gconvgru_h1.csv` presne vo formáte z pravidla 10,
    pre všetky cieľové hodiny testu (aj s `y_mask` = 0). Formát sa nemení, masku si `evaluate.py` načíta sám.
    Over ho: `python src/evaluate.py --baselines` musí prebehnúť bez chyby.
+   Počet trénovateľných parametrov najlepšieho modelu (`sum(p.numel() for p in model.parameters() if p.requires_grad)`)
+   a jeho konfiguráciu ulož do `results/gconvgru_best_config.json`.
 6. **Ak je čas:** ablácia bez meteorologických príznakov (`config.WEATHER_FEATURES`), graf s váhami vs bez.
 
 ## Výstupy
