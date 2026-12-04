@@ -1,0 +1,7 @@
+weather_cat,model_a,model_b,n,MAE_a_minus_b,W,p_value,obe_baselines
+Ine,persistence,hourmean,6,,,,True
+Sneh,persistence,hourmean,391,-3.9361,31245.0,0.0016,True
+Hmla,persistence,hourmean,256,-3.4106,10328.0,0.0,True
+Dazd_silny,persistence,hourmean,144,-1.7837,4982.0,0.635,True
+Dazd_slaby,persistence,hourmean,524,-2.9323,50198.5,0.0,True
+Bez_javov,persistence,hourmean,4534,-4.1101,2997119.0,0.0,True
