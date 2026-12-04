@@ -278,3 +278,38 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 ## C – ConvLSTM
 
 <!-- Zápisy osoby C: architektúra, hyperparametre, obmedzenia modelu (napr. predpoklad pravidelnej mriežky) -->
+
+### [Obmedzenie] Tréning na CPU – GPU RTX 5060 nepodporuje torch 2.5.1
+- Dátum, autor: 2026-12-04, C
+- Čo: RTX 5060 Laptop (Blackwell, sm_120) nemá kernely v torch 2.5.1 (buildy cu121/cu124 končia pri sm_90); podpora je až od torch 2.7 + cu128. Používam `torch==2.5.1+cpu` vo venv s Pythonom 3.11.9 (doinštalovaný cez winget), ostatné balíky presne podľa `requirements.txt`.
+- Prečo: pravidlo 13 – rovnaká verzia torch pre celý tím; novší torch by menil prostredie.
+- Dopad: iba dlhší tréning (ladenie 20 konfigurácií ≈ 30 min), výsledky nie (rovnaká verzia, seed 42). Model je malý (5,6 tis.–263 tis. parametrov).
+
+### [Rozhodnutie] Architektúra ConvLSTM a príprava dát
+- Dátum, autor: 2026-12-04, C
+- Čo: vlastná `ConvLSTMCell` (`src/convlstm.py`): brány i, f, o, g cez jednu `Conv2d` na spojení [x, h], kernel (1, k), padding (0, k//2), šírka ostáva 6. 1–2 vrstvy, dropout medzi vrstvami a pred hlavou, posledný skrytý stav → `Conv2d 1x1` → [batch, 6]. Vstup [batch, 12, F, 1, 6] (kanály = príznaky, šírka v poradí `config.AIRPORTS`). Cieľ sa normalizuje z train časti, iba hodiny s y_mask = 1 (mean 13,40, std 26,33 min); loss = maskovaný L1 na normalizovanom y (rovnaké optimum ako L1 v minútach, iba škálovaný), val MAE a predikcie sú v minútach. Predikcie sa neorezávajú na [−30, 300] – pravidlo 3 orezáva iba y.
+- Prečo / dôkaz: prompt C, body 1–2. Samotest `python src/convlstm.py`: tvary a backward pre všetkých 24 kombinácií architektúry, maska (cieľ s y_mask = 0 nemení loss ani gradient), priestor (k = 3, 1 krok: zmena na ORD ovplyvní iba ORD a DTW), preučenie 16 okien (L1 0,951 → 0,012).
+- Kontrola úniku: cieľová hodina s = t+1 leží v danej časti, okno s−12..s−1 smie siahať do predchádzajúcej (pravidlo 6); okná train/val/test = 6115/1313/1314 (train začína až s = 12, aby okno nesiahalo pred začiatok radu). Normalizácia y aj X iba z train. Test sa predikoval raz, po výbere podľa val.
+
+### [Rozhodnutie] Ladenie: 20 z 48 kombinácií náhodne, najlepšia #10
+- Dátum, autor: 2026-12-04, C
+- Čo: mriežka z promptu (hidden {16, 32, 64} × k {3, 5} × vrstvy {1, 2} × lr {1e-3, 5e-4} × dropout {0, 0,2}) má 48 kombinácií, limit je 20 (pravidlo 11) → náhodný výber 20 bez opakovania, `random.Random(42)`. Pevne: Adam, batch 64, najviac 100 epôch, early stopping na val MAE (y_mask = 1), patience 10, seed 42 pre inicializáciu aj poradie dávok. Výber iba podľa val MAE.
+- Výsledok: najlepšia #10 – hidden 16, k 3, 2 vrstvy, lr 1e-3, dropout 0,2; 11 857 parametrov; val MAE 6,210 min (najlepšia epocha 37, spolu 47 epôch; `epochs_trained` v `best_config.json` = 47 vrátane patience). Všetkých 20 konfigurácií má val MAE 6,21–6,33 min, teda väčší model ani širší kernel nepomáhajú; 2 vrstvy s dropoutom vychádzajú mierne najlepšie. Tabuľka `results/convlstm_tuning.csv`, krivky `results/convlstm_history.csv` a `results/convlstm_training_curves.png`, log `results/convlstm_train_log.txt`.
+- Na obhajobu: val MAE je nižšie ako train MAE, lebo val (október – začiatok novembra) má nižšie meškania ako train s letným vrcholom (zápis A *Rozdielna úroveň meškania v train a v teste*) a train MAE sa meria so zapnutým dropoutom. Malý rozptyl medzi konfiguráciami ukazuje, že presnosť obmedzujú skôr dáta (autokorelácia meškania, málo príznakov počasia) než kapacita modelu.
+
+### [Obmedzenie] ConvLSTM predpokladá pravidelnú mriežku
+- Dátum, autor: 2026-12-04, C
+- Čo: trasa ORD–DTW–CLE–PHL–LGA–BOS je 1D mriežka 1×6, kde sú všetci susedia rovnako ďaleko a konvolúcia má pre každú dvojicu susedov rovnaké váhy (zdieľaný kernel). Skutočné vzdialenosti (napr. LGA–BOS vs CLE–PHL) model nevidí, GConvGRU ich má v `edge_weight`. Okrajové letiská ORD a BOS majú zero padding, teda iba jedného suseda, čo zodpovedá trase.
+- Dosah kernelu: k = 3 vidí v jednom časovom kroku iba priamych susedov, k = 5 dvoch na každú stranu. Rekurenciou cez stav h sa informácia za 12 krokov dostane cez celú trasu, takže ORD môže nepriamo ovplyvniť aj BOS.
+- LSTM vs GRU: ConvLSTM má LSTM bunku (3 brány + pamäťová bunka), GConvGRU GRU (2 brány) – rozdiel v presnosti nemožno celý pripísať mriežke oproti grafu (zápis A *Modely sa líšia nielen priestorom, ale aj rekurentnou bunkou*).
+- Na obhajobu: „ConvLSTM berie trasu ako pravidelnú 1D mriežku s rovnakými vzdialenosťami a váhami susedov, graf v GConvGRU používa váhy hrán podľa vzdialenosti.“
+
+### [Rozhodnutie] Ablácia bez počasia: rovnaké hyperparametre, počasie neprinieslo zlepšenie
+- Dátum, autor: 2026-12-04, C
+- Čo: `python src/train_convlstm.py --no-weather` – bez `config.WEATHER_FEATURES` (F = 7), s hyperparametrami najlepšieho modelu (bez nového ladenia, aby sa líšili iba príznaky), → `results/pred_convlstm_noweather_h1.csv`, `model` = `convlstm_noweather`, súhrn `results/convlstm_noweather_summary.json`.
+- Výsledok: val MAE 6,200 min (hlavný 6,210). Test, y_mask = 1, n = 5855: MAE 7,23 vs 7,27 min (hlavný model), RMSE 15,43 vs 15,46. Podľa počasia: bez počasia je horšia iba pri Sneh (12,24 vs 11,87, n = 391) a Dazd_silny (12,49 vs 12,47), pri Hmla, Dazd_slaby a Bez_javov mierne lepšia. Rozdiely sú v desatinách minúty; štatistickú významnosť (bootstrap po dňoch) počíta notebook 03.
+- Na obhajobu: meteorologické príznaky pri ConvLSTM celkovo nepomáhajú – súlad so zápisom A, že typ počasia vysvetľuje ~3 % variability hodinového meškania. Vplyv počasia je už z veľkej časti obsiahnutý v meškaní predchádzajúcich hodín (avg_dep_delay, avg_arr_delay v okne). Náznak prínosu je iba pri snehu. Výsledky sú z jedného behu (seed 42), rozdiel ≈ 0,04 min môže byť v rozsahu náhody inicializácie.
+
+### [Rozhodnutie] Odchýlky od pravidiel a promptu
+- Dátum, autor: 2026-12-04, C
+- Čo: žiadne. Doplnené iba to, čo prompt nešpecifikuje: náhodný výber 20 konfigurácií (seed 42), batch 64, max 100 epôch, ablácia s hyperparametrami hlavného modelu. `python src/evaluate.py --baselines` som overil nad kópiou `results/pred_*.csv` mimo repa, aby sa neprepísali súbory A (`results/eval/`, baselines); prešiel bez chyby a baselines sedia so zápisom A (persistence 9,91, hourmean 13,81). Váhy `results/convlstm_best.pt` nie sú v gite.

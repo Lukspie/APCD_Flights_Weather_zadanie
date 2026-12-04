@@ -1,0 +1,17 @@
+{
+  "model": "convlstm",
+  "trainable_params": 11857,
+  "cell": "LSTM",
+  "spatial_op": "Conv2d",
+  "hidden": 16,
+  "layers": 2,
+  "kernel_width": 3,
+  "dropout": 0.2,
+  "lr": 0.001,
+  "batch_size": 64,
+  "epochs_trained": 47,
+  "best_val_mae": 6.2098,
+  "n_configs_tried": 20,
+  "data_version": "v1",
+  "seed": 42
+}
