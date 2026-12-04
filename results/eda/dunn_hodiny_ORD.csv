@@ -1,0 +1,6 @@
+,Sneh,Hmla,Dazd_silny,Dazd_slaby,Bez_javov
+Sneh,1.0,0.0,0.561,0.0,0.0
+Hmla,0.0,1.0,0.0,0.003,0.1626
+Dazd_silny,0.561,0.0,1.0,0.0001,0.0
+Dazd_slaby,0.0,0.003,0.0001,1.0,0.0
+Bez_javov,0.0,0.1626,0.0,0.0,1.0

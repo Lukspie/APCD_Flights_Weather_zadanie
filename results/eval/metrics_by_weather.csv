@@ -1,0 +1,13 @@
+weather_cat,model,n,MAE,RMSE,ME
+Ine,hourmean,6.0,19.032,32.204,-14.194
+Ine,persistence,6.0,23.086,37.39,-19.686
+Sneh,hourmean,391.0,18.982,39.658,-10.544
+Sneh,persistence,391.0,15.046,28.609,-2.295
+Hmla,hourmean,256.0,10.903,23.309,1.471
+Hmla,persistence,256.0,7.492,14.224,-2.002
+Dazd_silny,hourmean,144.0,18.522,32.076,-9.098
+Dazd_silny,persistence,144.0,16.738,29.514,-1.864
+Dazd_slaby,hourmean,524.0,14.552,23.011,-3.194
+Dazd_slaby,persistence,524.0,11.62,20.75,-1.862
+Bez_javov,hourmean,4534.0,13.287,20.936,5.588
+Bez_javov,persistence,4534.0,9.177,17.428,-0.402

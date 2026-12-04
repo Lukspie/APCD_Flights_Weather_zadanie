@@ -1,0 +1,269 @@
+"""Porovnanie modelov na teste (notebook 03): metriky, bootstrap intervaly, hypotézy H1–H3, tabuľka architektúr.
+
+Notebook notebooks/03_model_comparison.ipynb iba volá tieto funkcie. Vstup: results/pred_*_h1.csv (formát z pravidla 10),
+maska a kategórie počasia z data/processed/. Primárne metriky iba pre y_mask = 1 (pravidlo 9).
+Hypotézy H1–H3 sú zapísané v zápisníku pred výsledkami (*Hypotézy o modeloch stanovené pred výsledkami*).
+
+Intervaly: blokový bootstrap po dňoch (UTC) – hodiny toho istého dňa sú autokorelované, bootstrap po hodinách by dal
+príliš úzke intervaly.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.colors import TwoSlopeNorm
+
+import config as C
+import evaluate as E
+from weather_analysis import CAT_LABELS, DIV, INK, MIN_N, SURFACE, colorbar, fmt, style_axes
+
+EAST, WEST = ["PHL", "LGA", "BOS"], ["ORD", "DTW", "CLE"]   # H1: koridor PHL–LGA–BOS vs západ
+BASELINES = ["persistence", "hourmean"]
+# modely v pevnom poradí slotov referenčnej palety; baselines sivé (referencia, nie kategória)
+MODEL_STYLE = {"gconvgru": ("GConvGRU", "#2a78d6"), "convlstm": ("ConvLSTM", "#eb6834"),
+               "persistence": ("Persistence", "#52514e"), "hourmean": ("Hourmean", "#c3c2b7")}
+EXTRA_COLORS = ["#1baf7a", "#eda100", "#e87ba4", "#4a3aa7"]   # ďalšie modely (napr. ablácia)
+ARCH = {"gconvgru": {"bunka": "GRU (2 brány)", "priestorová operácia": "ChebConv na grafe, váhy hrán podľa vzdialenosti"},
+        "convlstm": {"bunka": "LSTM (3 brány + pamäťová bunka)", "priestorová operácia": "Conv2d na mriežke 1×6"}}
+N_BOOT = 2000
+
+
+def model_order(models) -> list[str]:
+    models = list(dict.fromkeys(models))
+    return [m for m in MODEL_STYLE if m in models] + sorted(m for m in models if m not in MODEL_STYLE)
+
+
+def style(model: str, order: list[str]) -> tuple[str, str]:
+    if model in MODEL_STYLE:
+        return MODEL_STYLE[model]
+    extra = [m for m in order if m not in MODEL_STYLE]
+    return model, EXTRA_COLORS[extra.index(model) % len(EXTRA_COLORS)]
+
+
+# --- dáta ----------------------------------------------------------------------------------------------
+
+def load_predictions(data: Path = C.DATA_PROCESSED, results: Path = C.RESULTS, horizon: int = 1) -> pd.DataFrame:
+    """Všetky pred_*_h{horizon}.csv + kategória počasia + y_mask; iba (timestamp, airport) spoločné pre všetky modely."""
+    files = sorted(results.glob(f"pred_*_h{horizon}.csv"))
+    if not files:
+        raise FileNotFoundError(f"žiadne {results}/pred_*_h{horizon}.csv – spusti python src/evaluate.py --baselines")
+    preds = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+    missing = set(C.PRED_COLUMNS) - set(preds.columns)
+    if missing:
+        raise ValueError(f"predikcie nemajú stĺpce {missing} (pravidlo 10)")
+    preds["timestamp"] = pd.to_datetime(preds["timestamp"], utc=True)
+    labels = pd.read_csv(data / "weather_labels.csv")
+    labels["timestamp"] = pd.to_datetime(labels["timestamp"], utc=True)
+    df = preds.merge(labels, on=["timestamp", "airport"], how="left").merge(E.load_mask(data),
+                                                                             on=["timestamp", "airport"], how="left")
+    if df["y_mask"].isna().any() or df["weather_cat"].isna().any():
+        raise ValueError("niektoré predikcie nemajú y_mask alebo kategóriu – timestamp mimo data/processed?")
+    n_models = df["model"].nunique()
+    df = df[df.groupby(["timestamp", "airport"])["model"].transform("nunique") == n_models].copy()
+    df["err"] = df["y_pred"] - df["y_true"]
+    df["abs_err"] = df["err"].abs()
+    df["date"] = df["timestamp"].dt.date
+    df["region"] = np.where(df["airport"].isin(EAST), "východ", "západ")
+    df["weather_cat"] = pd.Categorical(df["weather_cat"], categories=C.WEATHER_CATEGORIES, ordered=True)
+    df["airport"] = pd.Categorical(df["airport"], categories=C.AIRPORTS, ordered=True)
+    return df
+
+
+def overall(df: pd.DataFrame) -> pd.DataFrame:
+    """n, MAE, RMSE, ME pre každý model: primárne (y_mask = 1) a doplnkovo všetky hodiny."""
+    out = {}
+    for name, d in [("primárne (y_mask = 1)", df[df["y_mask"] == 1]), ("všetky hodiny", df)]:
+        t = d.groupby("model").apply(E.metrics, include_groups=False)
+        out[name] = t.reindex(model_order(t.index))
+    return pd.concat(out, axis=1)
+
+
+def by_airport_me(df: pd.DataFrame) -> pd.DataFrame:
+    """ME (y_pred − y_true) podľa letiska, primárne – H3."""
+    d = df[df["y_mask"] == 1]
+    t = d.groupby(["model", "airport"], observed=True)["err"].mean().unstack("airport")
+    return t.reindex(model_order(t.index))
+
+
+# --- bootstrap -----------------------------------------------------------------------------------------
+
+def _boot_weights(n_days: int, n_boot: int, seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, n_days, size=(n_boot, n_days))
+    return np.stack([np.bincount(r, minlength=n_days) for r in idx]).astype(float)
+
+
+def block_bootstrap(df: pd.DataFrame, by: list[str], value: str = "abs_err", n_boot: int = N_BOOT,
+                    seed: int = C.SEED) -> pd.DataFrame:
+    """Priemer `value` pre skupiny by + model s 95 % intervalom z bootstrapu po dňoch."""
+    keys = by + ["model"]
+    s = df.pivot_table(index="date", columns=keys, values=value, aggfunc="sum", fill_value=0, observed=True)
+    n = df.pivot_table(index="date", columns=keys, values=value, aggfunc="count", fill_value=0, observed=True)
+    w = _boot_weights(len(s), n_boot, seed)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        boot = (w @ s.to_numpy()) / (w @ n.to_numpy())
+    lo, hi = np.nanpercentile(boot, [2.5, 97.5], axis=0)
+    return pd.DataFrame({"n": n.sum().to_numpy(), "mean": s.sum().to_numpy() / n.sum().to_numpy(),
+                         "ci_low": lo, "ci_high": hi}, index=s.columns)
+
+
+def mae_by_weather(df: pd.DataFrame) -> pd.DataFrame:
+    return block_bootstrap(df[df["y_mask"] == 1], ["weather_cat"])
+
+
+def plot_mae_by_weather(tab: pd.DataFrame) -> plt.Figure:
+    models = model_order(tab.index.get_level_values("model"))
+    cats = [c for c in C.WEATHER_CATEGORIES if c in tab.index.get_level_values("weather_cat")]
+    width = 0.8 / len(models)
+    fig, ax = plt.subplots(figsize=(12, 4.8))
+    for k, m in enumerate(models):
+        label, color = style(m, models)
+        sub = tab.xs(m, level="model").reindex(cats)
+        x = np.arange(len(cats)) + (k - (len(models) - 1) / 2) * width
+        ax.bar(x, sub["mean"], width=width * 0.92, color=color, label=label, edgecolor="white", linewidth=1)
+        ax.errorbar(x, sub["mean"], yerr=[sub["mean"] - sub["ci_low"], sub["ci_high"] - sub["mean"]],
+                    fmt="none", ecolor=INK["primary"], elinewidth=1, capsize=2)
+    n = tab.xs(models[0], level="model").reindex(cats)["n"]
+    if "Ine" in cats:   # iba informatívne: sivé pozadie; os y podľa ostatných kategórií (Ine má široký interval)
+        i = cats.index("Ine")
+        ax.axvspan(i - 0.5, i + 0.5, color="#f0efec", zorder=0)
+        main = tab[tab.index.get_level_values("weather_cat") != "Ine"]
+        ax.set_ylim(0, main["ci_high"].max() * 1.15)
+    ax.set_ylabel("MAE (min)", color=INK["secondary"])
+    ax.set_title("MAE podľa počasia na teste, iba hodiny s odletmi (y_mask = 1); 95 % interval z bootstrapu po dňoch",
+                 loc="left", fontsize=10, color=INK["primary"])
+    style_axes(ax)
+    ax.set_xticks(range(len(cats)), [f"{CAT_LABELS[c]}\nn={v:.0f}" for c, v in zip(cats, n)])
+    ax.legend(frameon=False, ncol=len(models), fontsize=9, loc="upper center", bbox_to_anchor=(0.5, -0.16),
+              labelcolor=INK["secondary"])
+    return fig
+
+
+# --- zlepšenie oproti persistence (H2) -----------------------------------------------------------------
+
+def improvement_vs_persistence(df: pd.DataFrame, by: str) -> pd.DataFrame:
+    """(MAE_persistence − MAE_model) / MAE_persistence × 100 podľa skupiny `by` (primárne); > 0 = model je lepší."""
+    d = df[df["y_mask"] == 1]
+    mae = d.groupby([by, "model"], observed=True)["abs_err"].mean().unstack("model")
+    if "persistence" not in mae:
+        raise ValueError("chýba pred_persistence – spusti python src/evaluate.py --baselines")
+    imp = (mae.rsub(mae["persistence"], axis=0)).div(mae["persistence"], axis=0) * 100
+    imp = imp.drop(columns="persistence").T
+    return imp.reindex(model_order(imp.index))
+
+
+def plot_improvement(imp_weather: pd.DataFrame, imp_airport: pd.DataFrame) -> plt.Figure:
+    fig, axes = plt.subplots(1, 2, figsize=(13, 0.9 + 0.55 * len(imp_weather)),
+                             gridspec_kw={"width_ratios": [imp_weather.shape[1], imp_airport.shape[1]]})
+    lim = np.nanmax(np.abs(np.r_[imp_weather.to_numpy().ravel(), imp_airport.to_numpy().ravel()]))
+    lim = max(lim, 1.0)
+    for ax, t, title in [(axes[0], imp_weather, "podľa počasia"), (axes[1], imp_airport, "podľa letiska")]:
+        im = ax.imshow(t.to_numpy(dtype=float), cmap=DIV.reversed(), norm=TwoSlopeNorm(0, -lim, lim), aspect="auto")
+        for i in range(t.shape[0]):
+            for j in range(t.shape[1]):
+                v = t.iat[i, j]
+                if np.isnan(v):
+                    continue
+                rgba = im.cmap(im.norm(v))
+                light = (0.299 * rgba[0] + 0.587 * rgba[1] + 0.114 * rgba[2]) >= 0.55
+                ax.text(j, i, f"{fmt(v, 1, sign=True)} %", ha="center", va="center", fontsize=8,
+                        color=INK["primary"] if light else "white")
+        cols = [CAT_LABELS.get(c, c) for c in t.columns]
+        ax.set_xticks(range(t.shape[1]), cols)
+        ax.set_yticks(range(t.shape[0]), [style(m, list(t.index))[0] for m in t.index])
+        ax.set_title(title, loc="left", fontsize=10, color=INK["primary"])
+        ax.tick_params(colors=INK["secondary"], length=0)
+        for s in ax.spines.values():
+            s.set_visible(False)
+    colorbar(fig, im, axes[1])
+    fig.suptitle("Zlepšenie MAE oproti persistence (%), test, y_mask = 1; modrá = lepší než persistence, červená = horší",
+                 x=0.01, ha="left", color=INK["primary"])
+    fig.tight_layout()
+    return fig
+
+
+# --- H1: ConvLSTM − GConvGRU na východe a západe --------------------------------------------------------
+
+def h1_test(df: pd.DataFrame, a: str = "convlstm", b: str = "gconvgru", n_boot: int = N_BOOT,
+            seed: int = C.SEED) -> pd.DataFrame | None:
+    """Párový rozdiel absolútnych chýb d = |e_a| − |e_b| (primárne). d > 0 = GConvGRU je lepší.
+    Priemer d pre východ (PHL, LGA, BOS), západ (ORD, DTW, CLE) a rozdiel východ − západ, bootstrap po dňoch."""
+    d = df[(df["y_mask"] == 1) & df["model"].isin([a, b])]
+    if d["model"].nunique() < 2:
+        return None
+    w = d.pivot_table(index=["timestamp", "airport", "date", "region"], columns="model", values="abs_err",
+                      observed=True).dropna().reset_index()
+    w["d"] = w[a] - w[b]
+    s = w.pivot_table(index="date", columns="region", values="d", aggfunc="sum", fill_value=0)
+    n = w.pivot_table(index="date", columns="region", values="d", aggfunc="count", fill_value=0)
+    wb = _boot_weights(len(s), n_boot, seed)
+    boot = (wb @ s.to_numpy()) / (wb @ n.to_numpy())
+    point = s.sum().to_numpy() / n.sum().to_numpy()
+    cols = list(s.columns)
+    rows = []
+    for k, r in enumerate(cols):
+        lo, hi = np.percentile(boot[:, k], [2.5, 97.5])
+        rows.append({"oblasť": r, "n": int(n[r].sum()), "priemer_d": point[k], "ci_low": lo, "ci_high": hi})
+    if {"východ", "západ"} <= set(cols):
+        ie, iw = cols.index("východ"), cols.index("západ")
+        diff = boot[:, ie] - boot[:, iw]
+        lo, hi = np.percentile(diff, [2.5, 97.5])
+        rows.append({"oblasť": "východ − západ", "n": int(n.sum().sum()), "priemer_d": point[ie] - point[iw],
+                     "ci_low": lo, "ci_high": hi})
+    return pd.DataFrame(rows).set_index("oblasť")
+
+
+def plot_h1(t: pd.DataFrame) -> plt.Figure:
+    fig, ax = plt.subplots(figsize=(9, 2.8))
+    y = np.arange(len(t))
+    colors = ["#2a78d6" if i != "východ − západ" else INK["primary"] for i in t.index]
+    ax.errorbar(t["priemer_d"], y, xerr=[t["priemer_d"] - t["ci_low"], t["ci_high"] - t["priemer_d"]], fmt="none",
+                ecolor=INK["secondary"], elinewidth=1.5, capsize=3)
+    ax.scatter(t["priemer_d"], y, s=60, color=colors, zorder=3, edgecolor=SURFACE, linewidth=1.5)
+    ax.axvline(0, color=INK["axis"], lw=1)
+    for yi, (v, lo, hi) in enumerate(zip(t["priemer_d"], t["ci_low"], t["ci_high"])):
+        ax.annotate(f"{fmt(v, 2, sign=True)} [{fmt(lo, 2)}; {fmt(hi, 2)}]", (hi, yi), textcoords="offset points",
+                    xytext=(8, 0), va="center", fontsize=8.5, color=INK["secondary"])
+    style_axes(ax, grid_axis="x")
+    ax.set_yticks(y, list(t.index))
+    ax.invert_yaxis()
+    ax.set_xlabel("priemer |chyba ConvLSTM| − |chyba GConvGRU| (min); > 0 = GConvGRU lepší", color=INK["secondary"])
+    ax.set_title("H1: výhoda GConvGRU nad ConvLSTM na východe (PHL, LGA, BOS) a na západe (ORD, DTW, CLE), 95 % interval",
+                 loc="left", fontsize=10, color=INK["primary"])
+    ax.margins(x=0.35)
+    return fig
+
+
+# --- Wilcoxon a architektúry -----------------------------------------------------------------------------
+
+def wilcoxon_table(results: Path = C.RESULTS, suffix: str = "") -> pd.DataFrame:
+    """Párový Wilcoxon podľa počasia z evaluate.py (results/eval/wilcoxon_by_weather*.csv)."""
+    t = pd.read_csv(results / "eval" / f"wilcoxon_by_weather{suffix}.csv")
+    t["obe_baselines"] = t["model_a"].isin(BASELINES) & t["model_b"].isin(BASELINES)
+    return t
+
+
+def architecture_table(results: Path = C.RESULTS) -> pd.DataFrame:
+    """Tabuľka architektúr z results/<model>_best_config.json (B a C); chýbajúci súbor = „čaká na B/C“."""
+    rows = []
+    for model, who in [("gconvgru", "B"), ("convlstm", "C")]:
+        path = results / f"{model}_best_config.json"
+        row = {"model": MODEL_STYLE[model][0], **ARCH[model]}
+        if not path.exists():
+            row.update({"trénovateľné parametre": f"čaká na {who}", "hidden": "–", "vrstvy": "–", "K / kernel": "–",
+                        "konfigurácia": f"{path.name} chýba"})
+        else:
+            cfg = json.loads(path.read_text(encoding="utf-8"))
+            pick = lambda *keys: next((cfg[k] for k in keys if k in cfg), "?")  # noqa: E731
+            params = pick("trainable_params", "n_params", "num_params", "params", "parametre")
+            row.update({"trénovateľné parametre": f"{params:,}".replace(",", " ") if isinstance(params, int) else params,
+                        "hidden": pick("hidden", "hidden_dim", "hidden_channels"),
+                        "vrstvy": pick("layers", "num_layers", "n_layers"),
+                        "K / kernel": pick("K", "k", "kernel", "kernel_size", "kernel_width"),
+                        "konfigurácia": json.dumps(cfg, ensure_ascii=False)})
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("model")

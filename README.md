@@ -18,6 +18,18 @@ Rozhodnutia, obmedzenia a otázky na obhajobu: [`docs/rozhodnutia_a_obmedzenia.m
 
 Dáta sú priamo v gite v `data/processed/` (7 súborov, spolu ~5 MB, najväčší `X.npy` 2,6 MB) – odkaz na disk, Git LFS ani SHA256 netreba.
 
+## Baselines – laťka pre modely (data v1, test)
+
+`python src/evaluate.py --baselines`, primárne metriky (y_mask = 1, 5855 letisko-hodín):
+
+| model | MAE | RMSE |
+| --- | --- | --- |
+| **persistence** (y_t+1 = y_t) | **9,91** | **18,98** |
+| hourmean (letisko × lokálna hodina z train) | 13,81 | 23,28 |
+
+**Laťka: persistence MAE 9,91 min.** GConvGRU a ConvLSTM ju majú porážať, hlavne pri snehu (persistence 15,05 min,
+n = 391) a silnom daždi (16,74 min, n = 144), kde je chyba najvyššia. Podrobné tabuľky (aj `_all_hours`) sú v `results/eval/`.
+
 ## Kontrolné body
 
 | Bod | Čo | Hodnota | Potvrdené |
@@ -42,12 +54,14 @@ Dáta sú priamo v gite v `data/processed/` (7 súborov, spolu ~5 MB, najväčš
 data/raw/          raw datasety (NIE sú v gite)
 data/processed/    spoločné súbory podľa pravidla 10 (zapisuje iba A)
 data/dummy/        náhodné dáta na testovanie (NIE sú v gite)
-notebooks/         01_data_prep, 02_eda_weather (A)
+notebooks/         01_data_prep, 02_eda_weather, 03_model_comparison (A)
 docs/rozhodnutia_a_obmedzenia.md   zápisník rozhodnutí, obmedzení a otázok na obhajobu (pravidlo 15)
 src/config.py      konštanty z pravidiel (letiská, graf, príznaky, prahy)
 src/check_processed.py   automatická kontrola formátu dát (gate)
 src/check_env.py         vstupná kontrola prostredia, gitu a stavu dát (B, C; A pred READY)
 src/prepare_data.py      spracovanie raw dát do data/processed/ (volá ho notebook 01)
+src/weather_analysis.py  analýza vplyvu počasia (notebook 02)
+src/model_comparison.py  porovnanie modelov, hypotézy H1–H3 (notebook 03)
 src/make_dummy_data.py   náhodné dáta v správnom formáte
 src/evaluate.py    metriky podľa počasia + baselines + Wilcoxon
 src/gconvgru.py, src/train_gconvgru.py   (B)

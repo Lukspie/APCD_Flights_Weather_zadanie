@@ -25,6 +25,7 @@ Pracuj vo vetve `data-analysis`. Plná verzia promptu (aj pre claude.ai chat) je
    Pridaj podiel zrušených letov podľa kategórie počasia a letiska (iba analýza, ako príznak ho nepridávaj). Snehové dni s `y_mask` = 0 (všetky lety zrušené, napr. 2018-01-04, 2018-03-02, 2018-03-13, 2018-03-21) sú najsilnejší dopad počasia a v analýze nesmú chýbať.
 8. **Baselines:** `python src/evaluate.py --baselines` (hourmean iba z hodín s `y_mask` = 1, persistence bez zmeny).
 9. **Finále:** keď B a C pushnú `results/pred_*.csv`, spusti `python src/evaluate.py`, priprav grafy (MAE podľa počasia pre GConvGRU, ConvLSTM, baselines; primárne `y_mask` = 1, všetky hodiny doplnkovo) a interpretáciu.
+   Do porovnania modelov patrí aj tabuľka architektúr: počet trénovateľných parametrov GConvGRU a ConvLSTM (najlepšia konfigurácia podľa val), typ bunky (GRU / LSTM), priestorová operácia (ChebConv s váhami hrán / Conv2d na mriežke 1×6), hidden, počet vrstiev, K resp. šírka kernelu. Podklady dodajú B a C (zápisník: *Modely sa líšia nielen priestorom, ale aj rekurentnou bunkou*).
 
 ## Kontrola pripravenosti (gate) – pred pushom do main a pred tým, ako B a C začnú
 Prejdi so mnou každý bod a ukáž dôkaz:

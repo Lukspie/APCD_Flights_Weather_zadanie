@@ -149,6 +149,96 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Čo: stĺpec WeatherDelay vypĺňajú aerolinky samy a časť meškania spôsobeného počasím vykazujú pod NASDelay alebo LateAircraftDelay.
 - Dopad: v analýze ho používame ako doplnkový pohľad, nie ako presnú mieru vplyvu počasia.
 
+### [Rozhodnutie] Baselines: laťka pre modely je persistence (MAE 9,91 min)
+- Dátum, autor: 2026-12-03, A
+- Čo: na teste (y_mask = 1, 5855 letisko-hodín) má persistence MAE 9,91 / RMSE 18,98 min, hourmean 13,81 / 23,28 min. Persistence je lepšia vo všetkých kategóriách s dostatkom vzoriek okrem Dazd_silny (Wilcoxon p = 0,64) a na všetkých letiskách okrem CLE (14,69 vs 14,02).
+- Prečo / dôkaz: `python src/evaluate.py --baselines`, tabuľky v `results/eval/`.
+- Dopad: GConvGRU a ConvLSTM musia porážať hlavne persistence; chyba je najvyššia pri snehu (15,05 min) a silnom daždi (16,74 min).
+- Na obhajobu: meškania sú silne autokorelované, preto je „posledná hodnota“ ťažko poraziteľná; prínos modelov treba ukázať hlavne pri zmene počasia.
+
+### [Rozhodnutie] EDA počasia na celom roku 2018
+- Dátum, autor: 2026-12-03, A
+- Čo: notebook 02 opisuje vplyv počasia na celom roku 2018 (otázka zadania), ale z EDA nerobíme rozhodnutia o modeloch (príznaky, hyperparametre), aby sa do nich nedostala informácia z testu.
+- Na obhajobu: analýza vplyvu a porovnanie modelov sú oddelené; modely sa ladia iba podľa val.
+
+### [Obmedzenie] WeatherDelay iba pri prílete s meškaním ≥ 15 min
+- Dátum, autor: 2026-12-03, A
+- Čo: WeatherDelay je vyplnené iba pri ArrDelay ≥ 15 (21,3 % lietaných letov), WeatherDelay > 0 má 1,47 % letov. Je to príčina meškania príletu, my modelujeme odlety. NaN berieme ako 0 a let priraďujeme k letisku a hodine odletu.
+- Dopad: porovnanie s našimi kategóriami je iba doplnkové (notebook 02, časť 8).
+
+### [Obmedzenie] Krížová korelácia nie je dôkaz príčinného šírenia
+- Dátum, autor: 2026-12-03, A
+- Čo: súčasné meškanie susedných letísk môže mať spoločnú príčinu (rovnaký front počasia). Posun > 0 h naznačuje šírenie, ale nedokazuje ho. Hodinové testy sú ovplyvnené autokoreláciou.
+- Čiastočné riešenie: tretia krivka berie iba hodiny so zlým počasím na letisku-zdroji a s kategóriou Bez_javov na cieli v tom istom čase. Ak sa meškanie prenesie aj vtedy, ide skôr o šírenie po trase (lietadlá, posádky, regulácia toku) než o spoločný front. Stále to nevylučuje počasie, ktoré dataset na cieli nezaznamenal (napr. vietor), a pri malom n je odhad neistý.
+- Dopad: v správe hovoríme o „súvislosti s posunom“, nie o dokázanom šírení.
+
+### [Obmedzenie] Modely sa líšia nielen priestorom, ale aj rekurentnou bunkou
+- Dátum, autor: 2026-12-03, A
+- Čo: GConvGRU = GRU bunka (2 brány) + grafová konvolúcia (ChebConv, váhy hrán podľa vzdialenosti). ConvLSTM = LSTM bunka (3 brány + pamäťová bunka) + Conv2d na mriežke 1×6, kde sú všetci susedia rovnako ďaleko. Zadanie predpisuje práve tieto dva modely, takže sa súčasne líšia v dvoch veciach.
+- Dopad: rozdiel v presnosti nemožno celý pripísať grafu oproti mriežke. Časť môže byť rozdiel LSTM vs GRU a rozdiel v počte parametrov.
+- Ako zmierňujeme: rovnaké dáta, split, maska, loss, early stopping a rozpočet ladenia (pravidlá 5, 6, 9, 11). V správe uvedieme počet parametrov oboch modelov. Ak bude čas, ablácia B: GConvGRU bez váh hrán (edge_weight = 1), ktorá oddelí prínos skutočných vzdialeností.
+- Na obhajobu: „Porovnávame dva zavedené časopriestorové modely, ako zadanie žiada. Ich rozdiel je kombinácia priestorovej reprezentácie (graf vs mriežka) a typu bunky (GRU vs LSTM). Čistý vplyv grafu by vyžadoval porovnať napr. GConvGRU s ConvGRU, čo je mimo rozsahu zadania.“
+
+### [Otázka] Prečo hmla takmer nezvyšuje meškanie?
+- Dátum, autor: 2026-12-03, A
+- Čo: pri spojení letísk je medián meškania pri hmle −0,2 min oproti Bez javov, lebo 607 z 1081 hodín s hmlou a odletmi je na DTW, kde je vplyv −1,1 min; na BOS je +8,5 min, na ORD +1,5 min.
+- Prečo / dôkaz (notebook 02, časť 2): hmla na DTW je častá (771 h, 84 % Moderate, najviac v decembri – 168 h) a najmä ráno a dopoludnia (5–8 h 30 %, 9–12 h 27 % hodín). Prevádzka pri nej nie je menšia (medián n_flights 18, rovnako ako bez javov) a ranný podiel (38 % hodín s odletmi) je podobný ako na ostatných letiskách (33–40 %), takže denná doba ani objem letov výnimočnosť DTW nevysvetľujú.
+- Na obhajobu: efekt počasia závisí od letiska. Na DTW hmla zrejme zriedka obmedzí kapacitu (možné vysvetlenia – prevažne stredná intenzita, vybavenie letiska na lety podľa prístrojov – sú hypotézy, z našich dát sa overiť nedajú). Preto porovnávame aj podľa letiska (heatmapa) a Kruskal-Wallis robíme aj zvlášť pre každé letisko. Pozor pri porovnaní modelov: kategória Hmla v teste pochádza prevažne z DTW (177 z 256 letisko-hodín s odletmi, 69 %), takže MAE pri hmle bude hlavne MAE na DTW.
+
+### [Obmedzenie] Denný profil spája letiská; relatívny a absolútny efekt
+- Dátum, autor: 2026-12-03, A
+- Čo: krivky v notebooku 02, časť 3, miešajú efekt počasia so zložením letísk a hodín (napr. Hmla je hlavne DTW). Meškanie sa cez deň hromadí aj bez počasia (Bez javov 2,9 min o 7 h, 17,6 min o 19 h), preto rozlišujeme relatívny a absolútny efekt: silný dážď má relatívny efekt počas dňa zhruba stály (≈ 4×: 7 h 3,8×, 19 h 4,1×), absolútny dopad je najväčší večer (+8 → +54 min); sneh relatívne najviac škodí ráno (7 h 6,2×, 19 h 2,6×).
+- Hypotézy a ich overenie (časť 4): sneh ráno – čiastočne potvrdené, sneh je najčastejší 5–8 h (4,8–4,9 % hodín oproti 2,8–3,4 % popoludní), odmrazovanie sa z dát overiť nedá; silný dážď večer ako letné búrky – nepotvrdené, silný dážď nie je sústredený v lete (jún–august 1,8–2,3 %, maximum november 3,4 %) a podľa hodiny je rozložený takmer rovnomerne (17–20 h 2,4–2,5 % oproti 1,6–1,7 % na obed). Večerný absolútny dopad dažďa teda vysvetľuje skôr hromadenie meškaní počas dňa.
+- Dopad: závery z denného profilu čítať spolu s heatmapou podľa letísk a s tabuľkou pomerov (`results/eda/daily_profile_contrast.csv`).
+
+### [Obmedzenie] Rozdielna úroveň meškania v train a v teste (sezónnosť)
+- Dátum, autor: 2026-12-04, A
+- Čo: train obsahuje letný vrchol meškania (júl–august 16–19 min), test je november–december (12,2 a 7,7 min). Priemer y v hodinách s odletmi: train 13,4 min, val 7,5 min, test 10,2 min (medián 5,5 / 2,6 / 3,9).
+- Dopad: modely naučené na vyššej úrovni môžu v teste meškanie nadhodnocovať; persistence je voči tomu odolná. `evaluate.py` preto uvádza aj ME = priemer (y_pred − y_true) ako doplnok k MAE a RMSE (pravidlo 9 sa nemení).
+
+### [Rozhodnutie] Priestorová väzba meškaní v koridore PHL–LGA–BOS
+- Dátum, autor: 2026-12-04, A
+- Čo: V koridore PHL–LGA–BOS je silná priestorová väzba meškaní, ktorá trvá aj vtedy, keď na cieľovom letisku nie je zlé počasie (LGA → PHL 0,54 vs 0,38 pri posune 0 h, 0,44 vs 0,25 pri 6 h). Nie je to teda iba spoločný front počasia. Smer šírenia z dát neurčíme – krivky A→B a B→A sú takmer symetrické – a väzba môže pochádzať aj zo spoločného preťaženého vzdušného priestoru severovýchodu. Na západe (ORD–DTW–CLE) a cez CLE–PHL efekt nie je.
+- Prečo / dôkaz: notebook 02, časť 5, `results/eda/xcorr_route.csv`; n pri podmienke „zlé iba na zdroji“ 278–1084.
+- Na obhajobu: argument pre graf s váhami hrán (blízke letiská sa ovplyvňujú viac); zároveň platí obmedzenie „krížová korelácia nie je dôkaz príčinného šírenia“.
+
+### [Obmedzenie] Počasie vysvetľuje len malú časť variability hodinového meškania
+- Dátum, autor: 2026-12-04, A
+- Čo: Kruskal-Wallis na hodinách: ε² = 0,028 spolu (CLE 0,007 – ORD 0,061), všetky letiská p < 0,001. Na denných priemeroch sa robustne líši iba „počasie vs bez javov“ (sneh, silný a slabý dážď p < 0,001, hmla p = 0,90); typy počasia navzájom väčšinou nie (napr. sneh vs silný dážď p = 0,32).
+- Obmedzenie robustnosti: pri pravidle „prevládajúce počasie dňa“ sú denné skupiny malé (spolu Dazd_silny 11 dní, Hmla 23, Sneh 72; na jednotlivých letiskách iba 2–4 kategórie). Iné denné pravidlo sme vedome nepridali – pravidlá vymýšľané po pohľade na výsledky by boli riziko výberu „toho, čo vyjde“.
+- Na obhajobu: typ počasia vysvetľuje ~3 % variability hodinového meškania, zvyšok je čas dňa, hromadenie meškaní a prevádzka – preto modely dostávajú aj meškanie z predchádzajúcich hodín a persistence je silná.
+
+### [Otázka] Prečo je v lete najviac meškaní, hoci zaznamenaného počasia je najmenej?
+- Dátum, autor: 2026-12-04, A
+- Čo: júl–august 16–19 min pri 11–14 % letisko-hodín s počasím (notebook 02, časť 4).
+- Na obhajobu: hypotézy – letné búrky sú v datasete zachytené len čiastočne (Storm iba 13 udalostí za rok na 6 letiskách) alebo sú inde na trase, a letný objem prevádzky. Z našich dát sa to rozlíšiť nedá.
+
+### [Rozhodnutie] Najsilnejší dopad počasia je rušenie letov
+- Dátum, autor: 2026-12-04, A
+- Čo: pri snehu je zrušených 12,7 % plánovaných odletov (bez javov 1,5 %, ≈ 8×), LGA 47,4 %, PHL 33,8 %, BOS 23,5 %; CLE 4,2 % a DTW 3,2 %. Silný dážď 8,1 %, hmla 4,4 %. Aerolinky pripisujú počasiu (kód B) 76 % zrušení pri snehu, 72 % pri hmle, 47–48 % pri daždi (rovnako ako bez javov).
+- Prečo / dôkaz: notebook 02, časť 7, `results/eda/cancellations.csv`, `results/eda/cancel_top_days.csv`.
+- Na obhajobu: modely predpovedajú meškanie uskutočnených letov; rušenie je samostatný (a väčší) dopad, ktorý ukazujeme v notebooku 02, časť 7.
+
+### [Obmedzenie] Kategórie z letiska odletu nezachytia asi polovicu vplyvu počasia
+- Dátum, autor: 2026-12-04, A
+- Čo: 48 % minút WeatherDelay pripadá na hodiny „Bez javov“ a 46 % zrušení v týchto hodinách má kód B (počasie). NASDelay je v každej kategórii väčší ako WeatherDelay (sneh 11,6 vs 4,4 min na let).
+- Prečo / dôkaz: notebook 02, časti 7 a 8, `results/eda/weatherdelay_by_weather.csv`.
+- Dopad: náš dataset popisuje počasie iba na letisku odletu; počasie na cieli, na trase a vietor chýbajú.
+
+### [Obmedzenie] Kategória Sneh v teste sú prevažne západné letiská
+- Dátum, autor: 2026-12-04, A
+- Čo: z 391 letisko-hodín so snehom a odletmi v teste je 346 (89 %) z CLE, DTW a ORD, kde má sneh menší vplyv (medián +4,9, +7,6, +13,1 min); východné pobrežie iba 45 h. Snehová búrka ORD 25.–26. 11. (548 zrušených 26. 11.) dáva len 11 hodín so snehom a odletmi.
+- Dopad: MAE modelov pri snehu v teste opisuje hlavne sneh na západných letiskách (podobne ako Hmla ≈ DTW).
+
+### [Rozhodnutie] Hypotézy o modeloch stanovené pred výsledkami
+- Dátum, autor: 2026-12-04, A
+- Čo: pred tým, ako B alebo C odovzdali predikcie (v `origin` ešte neexistujú vetvy `gconvgru` ani `convlstm`), stanovujeme tieto hypotézy pre porovnanie na teste (primárne metriky, y_mask = 1):
+  - H1: GConvGRU bude mať voči ConvLSTM väčšiu výhodu na PHL, LGA, BOS než na ORD, DTW, CLE (silná priestorová väzba v koridore PHL–LGA–BOS, notebook 02, časť 5).
+  - H2: zlepšenie modelov oproti persistence bude najväčšie pri Sneh a Dazd_silny (najvyššia chyba persistence, 15–17 min).
+  - H3: hourmean bude v teste nadhodnocovať (ME > 0) a pri modeloch sledujeme to isté (posun úrovne train → test).
+- Prečo: hypotézy zapísané pred výsledkami chránia pred tým, aby sme si vysvetlenie vybrali až podľa toho, čo vyjde. Commit s týmto zápisom predchádza v histórii predikciám B a C.
+- Dopad: notebook 03 (porovnanie modelov) testuje každú hypotézu zvlášť; výsledok (potvrdená / nepotvrdená) zapíšeme bez úpravy hypotéz.
+
 ---
 
 ## B – GConvGRU
