@@ -26,20 +26,40 @@ BASELINES = ["persistence", "hourmean"]
 # modely v pevnom poradí slotov referenčnej palety; baselines sivé (referencia, nie kategória)
 MODEL_STYLE = {"gconvgru": ("GConvGRU", "#2a78d6"), "convlstm": ("ConvLSTM", "#eb6834"),
                "persistence": ("Persistence", "#52514e"), "hourmean": ("Hourmean", "#c3c2b7")}
-EXTRA_COLORS = ["#1baf7a", "#eda100", "#e87ba4", "#4a3aa7"]   # ďalšie modely (napr. ablácia)
+MAIN_MODELS = ["gconvgru", "convlstm"]   # H1 a tabuľka architektúr iba pre tieto (pravidlo 12)
+# ablácie (pravidlo 12): rovnaká farba ako hlavný model, svetlejšia a šrafovaná, poradie hneď za hlavným modelom
+ABLATIONS = {"gconvgru_noweather": ("GConvGRU bez počasia", "gconvgru", "//"),
+             "gconvgru_noweights": ("GConvGRU bez váh hrán", "gconvgru", "xx"),
+             "convlstm_noweather": ("ConvLSTM bez počasia", "convlstm", "//")}
+EXTRA_COLORS = ["#1baf7a", "#eda100", "#e87ba4", "#4a3aa7"]   # iné, nedohodnuté modely
 N_BOOT = 2000
 
 
 def model_order(models) -> list[str]:
+    """Hlavné modely, za každým jeho ablácie, potom baselines, nakoniec ostatné."""
     models = list(dict.fromkeys(models))
-    return [m for m in MODEL_STYLE if m in models] + sorted(m for m in models if m not in MODEL_STYLE)
+    order = []
+    for m in MAIN_MODELS:
+        order += [m] if m in models else []
+        order += [a for a, (_, parent, _) in ABLATIONS.items() if parent == m and a in models]
+    order += [m for m in BASELINES if m in models]
+    return order + sorted(m for m in models if m not in order)
 
 
-def style(model: str, order: list[str]) -> tuple[str, str]:
+def _tint(hex_color: str, amount: float = 0.6) -> str:
+    rgb = np.array([int(hex_color[i:i + 2], 16) for i in (1, 3, 5)])
+    return "#" + "".join(f"{int(round(c + (255 - c) * amount)):02x}" for c in rgb)
+
+
+def style(model: str, order: list[str]) -> tuple[str, str, str | None]:
+    """(popis, farba výplne, šrafovanie) pre model."""
     if model in MODEL_STYLE:
-        return MODEL_STYLE[model]
-    extra = [m for m in order if m not in MODEL_STYLE]
-    return model, EXTRA_COLORS[extra.index(model) % len(EXTRA_COLORS)]
+        return (*MODEL_STYLE[model], None)
+    if model in ABLATIONS:
+        label, parent, hatch = ABLATIONS[model]
+        return label, _tint(MODEL_STYLE[parent][1]), hatch
+    extra = [m for m in order if m not in MODEL_STYLE and m not in ABLATIONS]
+    return model, EXTRA_COLORS[extra.index(model) % len(EXTRA_COLORS)], None
 
 
 # --- dáta ----------------------------------------------------------------------------------------------
@@ -61,7 +81,11 @@ def load_predictions(data: Path = C.DATA_PROCESSED, results: Path = C.RESULTS, h
     if df["y_mask"].isna().any() or df["weather_cat"].isna().any():
         raise ValueError("niektoré predikcie nemajú y_mask alebo kategóriu – timestamp mimo data/processed?")
     n_models = df["model"].nunique()
-    df = df[df.groupby(["timestamp", "airport"])["model"].transform("nunique") == n_models].copy()
+    common = df.groupby(["timestamp", "airport"])["model"].transform("nunique") == n_models
+    if not common.all():   # napr. neúplná ablácia by zúžila aj porovnanie hlavných modelov
+        short = df[~common].groupby("model").size()
+        print(f"POZOR: {int((~common).sum())} riadkov nemajú všetky modely, vynechávam ich: {short.to_dict()}")
+    df = df[common].copy()
     df["err"] = df["y_pred"] - df["y_true"]
     df["abs_err"] = df["err"].abs()
     df["date"] = df["timestamp"].dt.date
@@ -119,10 +143,12 @@ def plot_mae_by_weather(tab: pd.DataFrame) -> plt.Figure:
     width = 0.8 / len(models)
     fig, ax = plt.subplots(figsize=(12, 4.8))
     for k, m in enumerate(models):
-        label, color = style(m, models)
+        label, color, hatch = style(m, models)
         sub = tab.xs(m, level="model").reindex(cats)
         x = np.arange(len(cats)) + (k - (len(models) - 1) / 2) * width
-        ax.bar(x, sub["mean"], width=width * 0.92, color=color, label=label, edgecolor="white", linewidth=1)
+        parent = ABLATIONS.get(m, (None, None))[1]
+        ax.bar(x, sub["mean"], width=width * 0.92, color=color, label=label, hatch=hatch, linewidth=1,
+               edgecolor=MODEL_STYLE[parent][1] if parent else "white")
         ax.errorbar(x, sub["mean"], yerr=[sub["mean"] - sub["ci_low"], sub["ci_high"] - sub["mean"]],
                     fmt="none", ecolor=INK["primary"], elinewidth=1, capsize=2)
     n = tab.xs(models[0], level="model").reindex(cats)["n"]

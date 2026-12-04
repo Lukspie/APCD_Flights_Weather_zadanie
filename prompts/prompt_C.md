@@ -58,6 +58,8 @@ upravené pravidlá k tejto verzii dát.
    `data_version` z `data/processed/meta.json`, `seed` = 42. Pred pushom over:
    `python src/check_env.py --role C --best-config` (exit 0 = súbor zodpovedá schéme).
 6. **Ak je čas:** ablácia bez meteorologických príznakov (`config.WEATHER_FEATURES`).
+   Abláciu ulož ako `results/pred_convlstm_noweather_h1.csv` so stĺpcom `model` = `convlstm_noweather`.
+   `best_config.json` sa robí iba pre hlavný model.
 7. **Do správy:** ConvLSTM berie trasu ako pravidelnú 1D mriežku (rovnaké vzdialenosti a váhy susedov),
    graf v GConvGRU používa váhy hrán podľa vzdialenosti.
 
