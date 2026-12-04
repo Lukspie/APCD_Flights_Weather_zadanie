@@ -5,16 +5,19 @@ Overí, že máš všetko, čo potrebuješ na svoju časť:
   2. presné verzie balíkov z requirements.txt,
   3. knižnice a rýchly test modelu pre tvoju rolu (B: torch_geometric + GConvGRU, C: ConvLSTM cez Conv2d),
   4. git vetvu a aktuálnosť voči origin/main,
-  5. pripravenosť dát od A (README hlási READY – data vX, data/processed prejde check_processed.py).
+  5. pripravenosť dát od A (README hlási READY – data vX, data/processed prejde check_processed.py),
+  6. (B, C) results/<model>_best_config.json podľa config.BEST_CONFIG_SCHEMA, ak už existuje (iba upozornenie).
 
 Nič neinštaluje ani nemení. Na konci vypíše, čo chýba, a navrhnuté príkazy.
 
 Použitie (z koreňa repa, vo venv):
     git fetch origin
-    python src/check_env.py --role B      # alebo C, A
+    python src/check_env.py --role B                 # alebo C, A
+    python src/check_env.py --role B --best-config   # iba schéma best_config.json, pred pushom výsledkov
 
 Exit kód: 0 = všetko OK, 1 = chýba prostredie (dá sa doinštalovať),
           2 = dáta od A ešte nie sú pripravené (treba počkať na READY).
+          S --best-config: 0 = JSON zodpovedá schéme, 1 = nesedí.
 """
 from __future__ import annotations
 
@@ -144,6 +147,70 @@ def check_role_B() -> None:
                                        "cez torch_geometric.nn.ChebConv (prompt B, záložný postup)"))
 
 
+ROLE_MODEL = {"B": "gconvgru", "C": "convlstm"}
+
+
+def validate_best_config(model: str, path: Path | None = None) -> list[str]:
+    """Problémy v results/<model>_best_config.json voči config.BEST_CONFIG_SCHEMA; prázdny zoznam = OK."""
+    path = path or C.best_config_path(model)
+    try:
+        cfg = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return [f"{path.name} neexistuje"]
+    except json.JSONDecodeError as e:
+        return [f"{path.name} nie je platný JSON: {e}"]
+    if not isinstance(cfg, dict):
+        return [f"{path.name} musí byť JSON objekt"]
+    problems = []
+    schema = C.BEST_CONFIG_SCHEMA[model]
+    for key, typ in schema.items():
+        if key not in cfg:
+            problems.append(f"chýba kľúč '{key}'")
+            continue
+        v = cfg[key]
+        ok = (isinstance(v, bool) if typ is bool else
+              isinstance(v, (int, float)) and not isinstance(v, bool) if typ is float else
+              isinstance(v, int) and not isinstance(v, bool) if typ is int else isinstance(v, typ))
+        if not ok:
+            problems.append(f"'{key}' má byť {typ.__name__}, je {type(v).__name__} ({v!r})")
+    for key, want in C.BEST_CONFIG_FIXED[model].items():
+        if key in cfg and cfg[key] != want:
+            problems.append(f"'{key}' má byť {want!r}, je {cfg[key]!r}")
+    checks = [("trainable_params", lambda v: v > 0, "> 0"), ("hidden", lambda v: v > 0, "> 0"),
+              ("layers", lambda v: v >= 1, ">= 1"), ("K", lambda v: v >= 1, ">= 1"),
+              ("kernel_width", lambda v: v >= 1 and v % 2 == 1, "nepárne >= 1 (šírka 6 ostane zachovaná)"),
+              ("dropout", lambda v: 0 <= v < 1, "v [0, 1)"), ("lr", lambda v: v > 0, "> 0"),
+              ("batch_size", lambda v: v > 0, "> 0"), ("epochs_trained", lambda v: v > 0, "> 0"),
+              ("best_val_mae", lambda v: v > 0, "> 0 (minúty, y_mask = 1)"),
+              ("n_configs_tried", lambda v: 1 <= v <= C.MAX_TUNING_CONFIGS, f"1 až {C.MAX_TUNING_CONFIGS} (pravidlo 11)"),
+              ("seed", lambda v: v == C.SEED, f"{C.SEED} (pravidlo 6)")]
+    for key, test, desc in checks:
+        if key in schema and key in cfg and not any(p.startswith(f"'{key}'") for p in problems):
+            if not test(cfg[key]):
+                problems.append(f"'{key}' = {cfg[key]!r}, má byť {desc}")
+    meta_path = C.DATA_PROCESSED / "meta.json"
+    if "data_version" in cfg and meta_path.exists():
+        version = json.loads(meta_path.read_text(encoding="utf-8")).get("data_version")
+        if cfg["data_version"] != version:
+            problems.append(f"'data_version' = {cfg['data_version']!r}, data/processed má {version!r} – pretrénuj")
+    extra = set(cfg) - set(schema)
+    if extra:
+        problems.append(f"navyše kľúče {sorted(extra)} – odstráň ich alebo dohodni s A")
+    return problems
+
+
+def check_best_config(role: str) -> None:
+    """Riadok vo vstupnej kontrole: best_config.json sa vytvára až po teste, preto nechýbajúci súbor nie je chyba."""
+    model = ROLE_MODEL[role]
+    path = C.best_config_path(model)
+    if not path.exists():
+        add("INFO", "best_config.json", f"{path.name} zatiaľ nie je (vznikne po teste, prompt bod 5)")
+        return
+    problems = validate_best_config(model, path)
+    add("OK" if not problems else "POZOR", "best_config.json",
+        "zodpovedá schéme" if not problems else "; ".join(problems))
+
+
 def check_role_C() -> None:
     try:
         import torch
@@ -229,7 +296,23 @@ def check_data(role: str) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--role", required=True, choices=["A", "B", "C"])
-    role = ap.parse_args().role
+    ap.add_argument("--best-config", action="store_true",
+                    help="iba over results/<model>_best_config.json (B, C) pred pushom; exit 0 = OK, 1 = nesedí")
+    args = ap.parse_args()
+    role = args.role
+
+    if args.best_config:
+        models = [ROLE_MODEL[role]] if role in ROLE_MODEL else list(ROLE_MODEL.values())
+        bad = False
+        for model in models:
+            problems = validate_best_config(model)
+            print(f"{C.best_config_path(model).name}: " + ("OK – zodpovedá schéme" if not problems else "NESEDÍ"))
+            for p in problems:
+                print("   -", p)
+            bad |= bool(problems)
+        if bad:
+            print("\nSchéma: config.BEST_CONFIG_SCHEMA (prompt bod 5). Oprav súbor a spusti kontrolu znova.")
+        return 1 if bad else 0
 
     check_python()
     check_packages()
@@ -238,6 +321,8 @@ def main() -> int:
             check_role_B()
         elif role == "C":
             check_role_C()
+        if role in ROLE_MODEL:
+            check_best_config(role)
     check_git(role)
     check_data(role)
 

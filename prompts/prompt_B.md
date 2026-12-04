@@ -51,7 +51,13 @@ upravené pravidlá k tejto verzii dát.
    pre všetky cieľové hodiny testu (aj s `y_mask` = 0). Formát sa nemení, masku si `evaluate.py` načíta sám.
    Over ho: `python src/evaluate.py --baselines` musí prebehnúť bez chyby.
    Počet trénovateľných parametrov najlepšieho modelu (`sum(p.numel() for p in model.parameters() if p.requires_grad)`)
-   a jeho konfiguráciu ulož do `results/gconvgru_best_config.json`.
+   a jeho konfiguráciu ulož do `results/gconvgru_best_config.json` presne s týmito kľúčmi (schéma je v
+   `config.BEST_CONFIG_SCHEMA`, nič navyše): `model` ("gconvgru"), `trainable_params`, `cell` ("GRU"), `spatial_op` ("ChebConv"), `hidden`, `layers`, `K`,
+   `edge_weight` (true/false), `dropout`, `lr`, `batch_size`, `epochs_trained`, `best_val_mae`, `n_configs_tried`,
+   `data_version`, `seed`.
+   `best_val_mae` = val MAE v minútach s maskou y_mask = 1, `n_configs_tried` najviac 20 (pravidlo 11),
+   `data_version` z `data/processed/meta.json`, `seed` = 42. Pred pushom over:
+   `python src/check_env.py --role B --best-config` (exit 0 = súbor zodpovedá schéme).
 6. **Ak je čas:** ablácia bez meteorologických príznakov (`config.WEATHER_FEATURES`), graf s váhami vs bez.
 
 ## Výstupy
