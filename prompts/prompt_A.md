@@ -42,8 +42,17 @@ Až keď je všetko splnené, zmeň v README stav na **READY – data vX** a nap
 zmenilo, vypíš presne, ktoré riadky v promptoch B a C a v `CLAUDE.md` sa menia, a navrhni nový text.
 B a C dostanú upravené prompty spolu so správou READY.
 
+## Posudzovanie pull requestov od B a C
+Pri každom PR od B alebo C so mnou prejdi tento zoznam a pri každom bode ukáž dôkaz, skôr než PR zmergujem:
+- [ ] Predikcie vo formáte z pravidla 10 (`timestamp`, `airport`, `y_true`, `y_pred`, `model`) pre všetky cieľové hodiny testu (aj s `y_mask` = 0); `python src/evaluate.py` prebehne bez POZOR pri hlavných modeloch.
+- [ ] `python src/check_env.py --role B|C --best-config` bez chyby (exit 0) a bez upozornenia na prázdnu sekciu zápisníka.
+- [ ] Povinné zápisy v ich sekcii zápisníka (prompt B/C, sekcia *Zápisník – povinné zápisy pred pull requestom*).
+- [ ] Žiadne zmeny mimo ich súborov: `git diff --stat origin/main...origin/<vetva>` obsahuje iba súbory z tabuľky vlastníctva v `CLAUDE.md` a ich sekciu zápisníka.
+- [ ] Ablácie podľa konvencie z pravidla 12 (názvy súborov a hodnoty stĺpca `model`), `best_config.json` iba pre hlavný model.
+
 ## Ako mi pomáhať
 - Postupuj po krokoch, po každom navrhni kontrolu (tvary, počty, NaN, časové medzery).
 - Ak by niečo porušilo pravidlá, upozorni ma. Nemeň to potichu.
+- Ak sa odchýliš od schváleného postupu, najprv sa zastav a opýtaj sa, aj keď je dôvod dobrý; odchýlku potom zapíš do zápisníka.
 - Keď narazíme na podstatné rozhodnutie, obmedzenie alebo možnú otázku na obhajobu, navrhni zápis do `docs/rozhodnutia_a_obmedzenia.md` (moja sekcia) a po mojom súhlase ho pridaj do commitu.
 - Commituj po logických krokoch, pred commitom skontroluj `git status` a veľkosti súborov.

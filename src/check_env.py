@@ -17,7 +17,8 @@ Použitie (z koreňa repa, vo venv):
 
 Exit kód: 0 = všetko OK, 1 = chýba prostredie (dá sa doinštalovať),
           2 = dáta od A ešte nie sú pripravené (treba počkať na READY).
-          S --best-config: 0 = JSON zodpovedá schéme, 1 = nesedí.
+          S --best-config: 0 = JSON zodpovedá schéme, 1 = nesedí; ak JSON existuje a sekcia B/C v zápisníku
+          je prázdna, vypíše UPOZORNENIE so zoznamom povinných zápisov (exit kód nemení).
 """
 from __future__ import annotations
 
@@ -199,6 +200,37 @@ def validate_best_config(model: str, path: Path | None = None) -> list[str]:
     return problems
 
 
+NOTEBOOK = C.ROOT / "docs" / "rozhodnutia_a_obmedzenia.md"
+NOTEBOOK_SECTION = {"B": "## B – GConvGRU", "C": "## C – ConvLSTM"}
+REQUIRED_NOTES = {   # prompt B/C, sekcia „Zápisník – povinné zápisy pred pull requestom“
+    "B": ["výber najlepšej konfigurácie a priebeh ladenia (počet konfigurácií, val MAE, prečo táto)",
+          "verzie knižníc a problémy s nimi (torch_geometric, torch_geometric_temporal, prípadne záloha cez ChebConv)",
+          "každá odchýlka od pravidiel alebo promptu",
+          "obmedzenia modelu (dosah K na grafe so 6 uzlami, GRU vs LSTM oproti ConvLSTM)",
+          "výsledky ablácií, ak sú"],
+    "C": ["výber najlepšej konfigurácie a priebeh ladenia",
+          "problémy s prostredím alebo knižnicami, ak boli",
+          "každá odchýlka od pravidiel alebo promptu",
+          "obmedzenia modelu (predpoklad pravidelnej mriežky – rovnaké vzdialenosti a váhy susedov, dosah kernelu, "
+          "LSTM vs GRU oproti GConvGRU)",
+          "výsledok ablácie, ak je"],
+}
+
+
+def notebook_section_empty(role: str) -> bool | None:
+    """True, ak sekcia B/C v zápisníku nemá ani jeden zápis (iba komentár); None, ak sa nedá zistiť."""
+    if not NOTEBOOK.exists():
+        return None
+    text = NOTEBOOK.read_text(encoding="utf-8")
+    start = text.find(NOTEBOOK_SECTION[role])
+    if start < 0:
+        return None
+    body = text[start + len(NOTEBOOK_SECTION[role]):]
+    nxt = re.search(r"^## ", body, flags=re.M)
+    body = re.sub(r"<!--.*?-->", "", body[: nxt.start()] if nxt else body, flags=re.S)
+    return "### [" not in body
+
+
 def check_best_config(role: str) -> None:
     """Riadok vo vstupnej kontrole: best_config.json sa vytvára až po teste, preto nechýbajúci súbor nie je chyba."""
     model = ROLE_MODEL[role]
@@ -304,12 +336,20 @@ def main() -> int:
     if args.best_config:
         models = [ROLE_MODEL[role]] if role in ROLE_MODEL else list(ROLE_MODEL.values())
         bad = False
+        model_role = {m: r for r, m in ROLE_MODEL.items()}
         for model in models:
             problems = validate_best_config(model)
             print(f"{C.best_config_path(model).name}: " + ("OK – zodpovedá schéme" if not problems else "NESEDÍ"))
             for p in problems:
                 print("   -", p)
             bad |= bool(problems)
+            r = model_role[model]
+            if C.best_config_path(model).exists() and notebook_section_empty(r):
+                # iba upozornenie, exit kód sa nemení (pravidlo 15, prompt B/C)
+                print(f"UPOZORNENIE: sekcia {r} v docs/rozhodnutia_a_obmedzenia.md je prázdna. "
+                      f"Pred pull requestom do nej zapíš (formát z hlavičky súboru):")
+                for i, note in enumerate(REQUIRED_NOTES[r], 1):
+                    print(f"   {i}. {note}")
         if bad:
             print("\nSchéma: config.BEST_CONFIG_SCHEMA (prompt bod 5). Oprav súbor a spusti kontrolu znova.")
         return 1 if bad else 0

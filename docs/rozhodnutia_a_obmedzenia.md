@@ -254,6 +254,12 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Dopad: interpretácia ablácie platí iba pre jej hodiny (n je v tabuľke aj v grafe `03_ablations.png`).
 - Doplnené 2026-12-04: rovnako `evaluate.py` – hlavné tabuľky `results/eval/metrics_*` a `wilcoxon_*` iba na hodinách spoločných pre dostupné hlavné modely a baselines (pokým predikcie B a C chýbajú, iba pre baselines); ablácie zvlášť do `metrics_ablations_{overall,by_weather,by_airport}[_all_hours].csv`, každá so svojím hlavným modelom. Zoznam hlavných modelov, baselines a ablácií je na jednom mieste v `config.py` (`MAIN_MODELS`, `BASELINE_MODELS`, `ABLATION_PARENT`). Overené na dummy dátach: s neúplnou abláciou je všetkých 10 hlavných tabuliek bajtovo identických ako bez ablácií; po odstránení ablácií sa staré `metrics_ablations_*` zmažú; skutočné tabuľky s baselines sa nezmenili.
 
+### [Rozhodnutie] Zastaviť sa pred odchýlkou a povinné zápisy B a C
+- Dátum, autor: 2026-12-04, A
+- Čo: do kontrolného režimu v `CLAUDE.md` a do „Ako mi pomáhať“ v promptoch A, B, C pribudlo: „Ak sa odchýliš od schváleného postupu, najprv sa zastav a opýtaj sa, aj keď je dôvod dobrý; odchýlku potom zapíš do zápisníka.“ Prompty B a C majú sekciu *Zápisník – povinné zápisy pred pull requestom* (výber konfigurácie a ladenie, knižnice, odchýlky, obmedzenia modelu, ablácie). `python src/check_env.py --role B|C --best-config` upozorní, ak `best_config.json` existuje, ale sekcia B/C je ešte prázdna (exit kód nemení). `prompts/prompt_A.md` má kontrolný zoznam na posudzovanie PR od B a C.
+- Prečo: pri práci A sa ukázalo, že odchýlky od schváleného postupu (napr. sprísnená kontrola príletov) treba odsúhlasiť vopred; a zápisy B a C sú podklad pre správu a obhajobu – bez kontroly by mohli chýbať.
+- Dopad: B a C to dostanú pri `git clone`; A pri každom ich PR prejde kontrolný zoznam s osobou A pred merge.
+
 ---
 
 ## B – GConvGRU
