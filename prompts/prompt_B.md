@@ -63,6 +63,15 @@ upravené pravidlá k tejto verzii dát.
    `results/pred_gconvgru_noweather_h1.csv` so stĺpcom `model` = `gconvgru_noweights` resp. `gconvgru_noweather`.
    `best_config.json` sa robí iba pre hlavný model.
 
+## Zápisník – povinné zápisy pred pull requestom
+Do svojej sekcie B v `docs/rozhodnutia_a_obmedzenia.md` (formát z hlavičky súboru, pravidlo 15), najneskôr v commite s predikciami:
+1. výber najlepšej konfigurácie a priebeh ladenia (počet konfigurácií, val MAE, prečo táto),
+2. verzie knižníc a problémy s nimi (`torch_geometric`, `torch_geometric_temporal`, prípadne záloha cez ChebConv),
+3. každá odchýlka od pravidiel alebo promptu,
+4. obmedzenia modelu (dosah K na grafe so 6 uzlami, GRU vs LSTM oproti ConvLSTM),
+5. výsledky ablácií, ak sú.
+`python src/check_env.py --role B --best-config` upozorní, ak je sekcia B ešte prázdna.
+
 ## Výstupy
 `src/gconvgru.py`, `src/train_gconvgru.py`, `results/pred_gconvgru_h1.csv`, tréningové krivky a tabuľka ladenia
 (`results/gconvgru_*`), kapitola správy: architektúra, hyperparametre, priebeh ladenia.
@@ -70,6 +79,7 @@ upravené pravidlá k tejto verzii dát.
 ## Ako mi pomáhať
 - Postupuj po krokoch, po každom navrhni kontrolu (tvary, loss, únik dát medzi train a test).
 - Ak by niečo porušilo pravidlá, upozorni ma. Nemeň to potichu.
+- Ak sa odchýliš od schváleného postupu, najprv sa zastav a opýtaj sa, aj keď je dôvod dobrý; odchýlku potom zapíš do zápisníka.
 - Vstupnú kontrolu zopakuj po každom `git merge origin/main`.
 - Keď narazíme na podstatné rozhodnutie, obmedzenie alebo možnú otázku na obhajobu, navrhni zápis do `docs/rozhodnutia_a_obmedzenia.md` (moja sekcia) a po mojom súhlase ho pridaj do commitu.
 - Po vstupnej kontrole začni kostrou modelu a testom na náhodných dátach tvaru [batch, 12, 6, F].

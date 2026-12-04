@@ -63,6 +63,15 @@ upravené pravidlá k tejto verzii dát.
 7. **Do správy:** ConvLSTM berie trasu ako pravidelnú 1D mriežku (rovnaké vzdialenosti a váhy susedov),
    graf v GConvGRU používa váhy hrán podľa vzdialenosti.
 
+## Zápisník – povinné zápisy pred pull requestom
+Do svojej sekcie C v `docs/rozhodnutia_a_obmedzenia.md` (formát z hlavičky súboru, pravidlo 15), najneskôr v commite s predikciami:
+1. výber najlepšej konfigurácie a priebeh ladenia,
+2. problémy s prostredím alebo knižnicami, ak boli,
+3. každá odchýlka od pravidiel alebo promptu,
+4. obmedzenia modelu (predpoklad pravidelnej mriežky – rovnaké vzdialenosti a váhy susedov, dosah kernelu, LSTM vs GRU oproti GConvGRU),
+5. výsledok ablácie, ak je.
+`python src/check_env.py --role C --best-config` upozorní, ak je sekcia C ešte prázdna.
+
 ## Výstupy
 `src/convlstm.py`, `src/train_convlstm.py`, `results/pred_convlstm_h1.csv`, tréningové krivky a tabuľka ladenia
 (`results/convlstm_*`), kapitola správy: architektúra, hyperparametre, priebeh ladenia.
@@ -70,6 +79,7 @@ upravené pravidlá k tejto verzii dát.
 ## Ako mi pomáhať
 - Postupuj po krokoch, po každom navrhni kontrolu (tvary, loss, únik dát medzi train a test).
 - Ak by niečo porušilo pravidlá, upozorni ma. Nemeň to potichu.
+- Ak sa odchýliš od schváleného postupu, najprv sa zastav a opýtaj sa, aj keď je dôvod dobrý; odchýlku potom zapíš do zápisníka.
 - Vstupnú kontrolu zopakuj po každom `git merge origin/main`.
 - Keď narazíme na podstatné rozhodnutie, obmedzenie alebo možnú otázku na obhajobu, navrhni zápis do `docs/rozhodnutia_a_obmedzenia.md` (moja sekcia) a po mojom súhlase ho pridaj do commitu.
 - Po vstupnej kontrole začni `ConvLSTMCell` a testom na náhodných dátach tvaru [batch, 12, F, 1, 6].

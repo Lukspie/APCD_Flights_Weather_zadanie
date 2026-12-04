@@ -31,6 +31,7 @@ Na začiatku sa opýtaj, ktorá osoba (A, B, C) s tebou pracuje, a drž sa jej v
   percentily, počty). Ak nesedí, navrhni úpravu pravidla a počkaj na potvrdenie. Výsledok overenia
   zapíš do `README.md`, sekcia *Overené predpoklady*.
 - Pravidlá bez značky sú dohodnuté. Ak by ich niekto mal porušiť, upozorni ho.
+- Ak sa odchýliš od schváleného postupu, najprv sa zastav a opýtaj sa, aj keď je dôvod dobrý; odchýlku potom zapíš do zápisníka.
 
 | Bod | Čo | Hodnota |
 | --- | --- | --- |
