@@ -1,0 +1,5 @@
+dáta processed (v1), F = 7, okná train/val/test = 6115/1313/1314, y z train (y_mask=1): mean 13.40, std 26.33 min
+výstupy -> results
+ablácia bez počasia (rain, snow, fog, other, severity, precip_in), konfigurácia hlavného modelu: {'hidden': 16, 'kernel_width': 3, 'layers': 2, 'lr': 0.001, 'dropout': 0.2}
+  noweather: best val MAE 6.200 min (epocha 26, spolu 36), 137 s
+hotovo: pred_convlstm_noweather_h1.csv, val MAE 6.200 min (hlavný model 6.210)
