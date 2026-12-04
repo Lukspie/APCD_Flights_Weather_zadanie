@@ -95,7 +95,9 @@ def check_packages() -> None:
                             else f"pip install {name}=={want}")
         elif have.split("+")[0] != want.split("+")[0]:
             add("ZLÁ VERZIA", name, f"máš {have}, treba {want}")
-            commands.append(f"pip install torch=={want} --index-url {TORCH_INDEX}" if name == "torch"
+            build = have.partition("+")[2]   # zachovať CUDA build, ktorý už máš (cu121 / cu124 / cpu)
+            index = f"https://download.pytorch.org/whl/{build}" if build else TORCH_INDEX
+            commands.append(f"pip install torch=={want} --index-url {index}" if name == "torch"
                             else f"pip install {name}=={want}")
         else:
             add("OK", name, have)
@@ -111,9 +113,26 @@ def check_torch() -> bool:
     return True
 
 
+PYG_LIBS = ["torch_geometric", "torch_geometric_temporal"]
+PYG_EXTRA = ["pyg_lib", "torch_scatter", "torch_sparse", "torch_cluster", "torch_spline_conv"]  # ak boli potrebné
+reminder: list[str] = []   # riadky balík==verzia, ktoré má B poslať A na pripnutie (prompt B, krok 0, bod 5)
+
+
+def pyg_wheel_index(torch_want: str | None, torch_have: str | None) -> str:
+    """PyG wheel index pre verziu torch z requirements.txt a CUDA build nainštalovaného torch
+    (napr. 2.5.1 + cu124 -> torch-2.5.0+cu124); bez buildu cpu."""
+    base = (torch_want or torch_have or "2.5.1").split("+")[0]
+    build = (torch_have or "").partition("+")[2] or "cpu"
+    return f"https://data.pyg.org/whl/torch-{'.'.join(base.split('.')[:2])}.0+{build}.html"
+
+
 def check_role_B() -> None:
     pinned = dict(pinned_requirements())
-    for lib in ("torch_geometric", "torch_geometric_temporal"):
+    torch_have, torch_want = installed_version("torch"), pinned.get("torch")
+    index = pyg_wheel_index(torch_want, torch_have)
+    no_torch_change = (f"nesmie zmeniť torch {torch_want}; ak by pip chcel torch meniť: --no-deps alebo -f {index}"
+                       if torch_want else "")
+    for lib in PYG_LIBS:
         try:
             importlib.import_module(lib)
             have = installed_version(lib) or "?"
@@ -127,10 +146,28 @@ def check_role_B() -> None:
         except Exception as e:  # ImportError aj chyby pri importe (nekompatibilné verzie)
             add("CHÝBA", lib, f"{type(e).__name__}: {str(e)[:120]}")
             if lib not in pinned:
-                commands.append(f"pip install {lib}   # verziu kompatibilnú s torch {pinned.get('torch', '2.5.1')}"
-                                " zvoľ s Claude Code a nahlás ju A")
+                commands.append(f"pip install {lib} --dry-run   # najprv plán: {no_torch_change}; "
+                                "verziu kompatibilnú s torch zvoľ s Claude Code a nahlás ju A")
             else:
-                commands.append(f"pip install {lib}=={pinned[lib]}")
+                commands.append(f"pip install {lib}=={pinned[lib]}   # {no_torch_change}")
+
+    # PyG nesmie zmeniť torch (pravidlo 13): inštalácia torch_geometric(_temporal) ho niekedy povýši alebo zníži
+    torch_changed = bool(installed_version("torch_geometric") and torch_have and torch_want
+                         and torch_have.split("+")[0] != torch_want.split("+")[0])
+    if torch_changed:
+        add("FAIL", "torch po inštalácii PyG",
+            f"máš torch {torch_have}, requirements.txt má {torch_want} – inštalácia PyG pravdepodobne zmenila torch; "
+            "vráť torch (príkaz nižšie) a PyG preinštaluj bez zmeny torch")
+        commands.append(f"pip install torch_geometric torch_geometric_temporal --no-deps   # po vrátení torch; "
+                        f"alebo -f {index}")
+    else:   # pri inom torch verzie PyG neplatia – PRIPOMIENKA až po oprave
+        # riadky na pripnutie: nainštalované, ale v requirements.txt ešte nepripnuté balíky PyG
+        for lib in PYG_LIBS + PYG_EXTRA:
+            have = installed_version(lib)
+            if have and lib not in pinned:
+                reminder.append(f"{lib}=={have}")
+        if reminder and torch_have:
+            reminder.append(f"# torch {torch_have} (na porovnanie CUDA buildu, nepripína sa)")
     try:
         import torch
         from torch_geometric_temporal.nn.recurrent import GConvGRU
@@ -375,6 +412,12 @@ def main() -> int:
         print("Navrhované príkazy (spusti ich až po súhlase):")
         for c in dict.fromkeys(commands):
             print("   ", c)
+        print()
+    if reminder:
+        print("PRIPOMIENKA – pošli A tieto riadky na pripnutie do requirements.txt (hneď po prejdení vstupnej")
+        print("kontroly, ešte pred tréningom), spolu s presným inštalačným príkazom vrátane --index-url / -f:")
+        for line in reminder:
+            print("   ", line)
         print()
     if env_missing:
         print("VÝSLEDOK: prostredie nie je kompletné. Doinštaluj chýbajúce veci a spusti kontrolu znova.")

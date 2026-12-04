@@ -260,6 +260,13 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Prečo: pri práci A sa ukázalo, že odchýlky od schváleného postupu (napr. sprísnená kontrola príletov) treba odsúhlasiť vopred; a zápisy B a C sú podklad pre správu a obhajobu – bez kontroly by mohli chýbať.
 - Dopad: B a C to dostanú pri `git clone`; A pri každom ich PR prejde kontrolný zoznam s osobou A pred merge.
 
+### [Rozhodnutie] Inštalácia PyG bez zmeny torch a hlásenie verzií hneď po kroku 0
+- Dátum, autor: 2026-12-04, A
+- Čo: B inštaluje `torch_geometric` a `torch_geometric_temporal` tak, aby sa nezmenila verzia torch (2.5.1): najprv `pip install … --dry-run`, pri pokuse zmeniť torch sa zastaví a navrhne `--no-deps` alebo PyG wheel index pre torch 2.5.1 (`https://data.pyg.org/whl/torch-2.5.0+<build>.html`). Hneď po prejdení vstupnej kontroly, ešte pred tréningom, pošle A riadky `balík==verzia` a presný inštalačný príkaz; A ich pripne do `requirements.txt`.
+- `check_env.py --role B`: FAIL „torch po inštalácii PyG“, ak je PyG nainštalované a torch sa líši od `requirements.txt` (s návrhom opravy pre B-ov CUDA build); blok PRIPOMIENKA s hotovými riadkami na skopírovanie (PyG a prípadné `pyg_lib`, `torch_scatter`, `torch_sparse`, `torch_cluster`, `torch_spline_conv`), zobrazený iba keď torch sedí.
+- Prečo: inštalácia PyG niekedy povýši alebo zníži torch, čím by B mal iné prostredie ako A a C (pravidlo 13); a verzie nahlásené až s výsledkami by prišli neskoro – C a A by medzitým pracovali bez nich.
+- Overené simuláciou troch stavov prostredia B (PyG chýba / PyG s torch 2.5.1 / PyG s torch 2.6.0+cu124).
+
 ---
 
 ## B – GConvGRU

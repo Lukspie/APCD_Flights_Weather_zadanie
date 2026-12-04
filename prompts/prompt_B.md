@@ -32,7 +32,18 @@ upravené pravidlá k tejto verzii dát.
 2. `python src/check_env.py --role B` a ukáž mi celý výstup (exit kód 0 = OK, 1 = chýba prostredie, 2 = ČAKAJ na dáta od A).
 3. Zrozumiteľne vypíš, čo chýba, a navrhnuté príkazy, a opýtaj sa „Mám to nainštalovať?“. Bez môjho súhlasu nič neinštaluj; verzie z `requirements.txt` nemeň.
 4. Po inštalácii spusti kontrolu znova, kým prostredie nie je kompletné.
-5. `torch_geometric` a `torch_geometric_temporal` kompatibilné s torch z `requirements.txt` nainštaluj po mojom súhlase a presné verzie vypíš pre A (`pip show torch_geometric torch_geometric_temporal`, prípadne aj `torch_scatter`/`torch_sparse`, ak boli potrebné); A ich pripne do `requirements.txt`. Ak `torch_geometric_temporal` nepôjde rozbehnúť, navrhni záložný postup – GConvGRU ručne cez `torch_geometric.nn.ChebConv` – a zapíš to do zápisníka (sekcia B).
+5. `torch_geometric` a `torch_geometric_temporal` kompatibilné s torch z `requirements.txt` nainštaluj po mojom súhlase,
+   **tak, aby sa nezmenila verzia torch** (pravidlo 13):
+   - najprv pozri plán inštalácie (`pip install … --dry-run`); ak by pip chcel torch zmeniť, zastav sa, opýtaj sa ma
+     a navrhni inštaláciu s `--no-deps` alebo z PyG wheel indexu pre torch 2.5.1
+     (`-f https://data.pyg.org/whl/torch-2.5.0+cu121.html`, resp. `+cu124` / `+cpu` podľa tvojho buildu torch),
+   - po inštalácii over `pip show torch` (verzia 2.5.1) a spusti `python src/check_env.py --role B` znova
+     (ak sa torch zmenil, kontrola hlási FAIL „torch po inštalácii PyG“ a navrhne opravu),
+   - hneď po prejdení vstupnej kontroly (test GConvGRU OK), ešte pred tréningom, priprav správu pre A s riadkami
+     `balík==verzia` (blok PRIPOMIENKA z `check_env.py`) a presným inštalačným príkazom, ktorým si knižnice
+     nainštaloval (vrátane `--index-url` / `-f`); A ich pripne do `requirements.txt`.
+   Ak `torch_geometric_temporal` nepôjde rozbehnúť, navrhni záložný postup – GConvGRU ručne cez
+   `torch_geometric.nn.ChebConv` – a zapíš to do zápisníka (sekcia B).
 6. Pri ČAKAJ pracuj iba na dummy dátach (kostra, testy, tréningový skript); na skutočných dátach až keď kontrola prejde bez ČAKAJ.
 
 ## Moja úloha
