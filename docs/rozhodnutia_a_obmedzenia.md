@@ -243,7 +243,7 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Dátum, autor: 2026-12-04, A
 - Čo: ablácie sa ukladajú ako samostatné predikcie vo formáte z pravidla 10 – `results/pred_gconvgru_noweather_h1.csv` (bez meteorologických príznakov), `results/pred_gconvgru_noweights_h1.csv` (GConvGRU s `edge_weight` = 1) a `results/pred_convlstm_noweather_h1.csv`, so stĺpcom `model` = `gconvgru_noweather`, `gconvgru_noweights` resp. `convlstm_noweather` (pravidlo 12). `best_config.json` majú iba hlavné modely, s presnou schémou `config.BEST_CONFIG_SCHEMA`, ktorú B a C overia pred pushom cez `python src/check_env.py --role B|C --best-config`.
 - Prečo: pevné názvy umožnia `evaluate.py` a notebooku 03 spracovať ablácie bez ručných zásahov – zobrazia sa ako samostatné riadky (v grafoch farbou hlavného modelu, svetlejšie a šrafované), ale H1 a tabuľka architektúr berú iba hlavné modely `gconvgru` a `convlstm`. Ablácia `gconvgru_noweights` oddelí prínos skutočných vzdialeností v grafe (zápis *Modely sa líšia nielen priestorom, ale aj rekurentnou bunkou*).
-- Dopad: ablácia má mať predikcie pre všetky cieľové hodiny testu. V notebooku 03 neúplná ablácia hlavné porovnanie nezúži (zápis *Ablácie sa porovnávajú oddelene od hlavného porovnania*); `evaluate.py` však zatiaľ berie hodiny spoločné pre všetky `pred_*` súbory a vypíše POZOR.
+- Dopad: ablácia má mať predikcie pre všetky cieľové hodiny testu. Neúplná ablácia však hlavné porovnanie nezúži ani v notebooku 03, ani v `evaluate.py` (zápis *Ablácie sa porovnávajú oddelene od hlavného porovnania*); iba sa vypíše POZOR.
 - Overené: falošné predikcie troch ablácií na dummy dátach – 7 modelov v tabuľkách aj grafoch, H1 nezmenené (n = 2039), tabuľka architektúr iba GConvGRU a ConvLSTM.
 
 ### [Rozhodnutie] Ablácie sa porovnávajú oddelene od hlavného porovnania
@@ -252,6 +252,7 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Prečo: neúplná ablácia (napr. B stihne abláciu iba pre časť testu) nesmie zmeniť výsledky hlavného porovnania ani test hypotéz H1–H3.
 - Overené na dummy dátach: ablácia `gconvgru_noweather` so 70 % riadkov – hlavné tabuľky aj H1 sú identické ako bez ablácií (n = 2598 / 2039 pri y_mask = 1), ablácia sa porovná na svojich 1819 hodinách (1418 s y_mask = 1) a vypíše POZOR. Testovacie súbory zmazané.
 - Dopad: interpretácia ablácie platí iba pre jej hodiny (n je v tabuľke aj v grafe `03_ablations.png`).
+- Doplnené 2026-12-04: rovnako `evaluate.py` – hlavné tabuľky `results/eval/metrics_*` a `wilcoxon_*` iba na hodinách spoločných pre dostupné hlavné modely a baselines (pokým predikcie B a C chýbajú, iba pre baselines); ablácie zvlášť do `metrics_ablations_{overall,by_weather,by_airport}[_all_hours].csv`, každá so svojím hlavným modelom. Zoznam hlavných modelov, baselines a ablácií je na jednom mieste v `config.py` (`MAIN_MODELS`, `BASELINE_MODELS`, `ABLATION_PARENT`). Overené na dummy dátach: s neúplnou abláciou je všetkých 10 hlavných tabuliek bajtovo identických ako bez ablácií; po odstránení ablácií sa staré `metrics_ablations_*` zmažú; skutočné tabuľky s baselines sa nezmenili.
 
 ---
 

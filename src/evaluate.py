@@ -12,6 +12,11 @@ Výstupy v <results>/eval/: metrics_overall.csv, metrics_by_weather.csv, metrics
 metrics_by_weather_airport.csv, wilcoxon_by_weather.csv (primárne, y_mask = 1) a rovnaké tabuľky
 s príponou _all_hours (doplnkovo, všetky hodiny). Metriky: n, MAE, RMSE (pravidlo 9) a doplnkovo
 ME = priemer (y_pred − y_true), ktorý ukáže systematické nadhodnocovanie (> 0) alebo podhodnocovanie (< 0).
+
+Hlavné tabuľky (metrics_*, wilcoxon_*) sa počítajú iba pre hlavné modely a baselines (config.MAIN_MODELS,
+config.BASELINE_MODELS – tie, ktoré existujú) na ich spoločných hodinách. Ablácie (config.ABLATION_PARENT,
+pravidlo 12) idú zvlášť do metrics_ablations_{overall,by_weather,by_airport}[_all_hours].csv, každá so svojím
+hlavným modelom na ich spoločných hodinách – neúplná ablácia hlavné metriky nezúži.
 """
 from __future__ import annotations
 
@@ -126,22 +131,25 @@ def evaluate(data: Path, results: Path, horizon: int) -> None:
     df = df.merge(load_mask(data), on=["timestamp", "airport"], how="left")
     if df["y_mask"].isna().any():
         raise SystemExit(f"{df['y_mask'].isna().sum()} predikcií nemá y_mask – timestamp mimo timestamps.csv?")
-
-    # porovnávať iba spoločné (timestamp, airport) pre všetky modely
-    key = ["timestamp", "airport"]
-    n_models = df["model"].nunique()
-    common = df.groupby(key)["model"].transform("nunique") == n_models
-    if not common.all():
-        print(f"POZOR: {(~common).sum()} riadkov nemajú všetky modely, vynechávam ich")
-        df = df[common]
-
-    out = results / "eval"
-    out.mkdir(exist_ok=True)
     cat_order = pd.CategoricalDtype(C.WEATHER_CATEGORIES, ordered=True)
     df["weather_cat"] = df["weather_cat"].astype(cat_order)
 
-    primary = report(df[df["y_mask"] == 1], out, suffix="")
-    secondary = report(df, out, suffix="_all_hours")
+    out = results / "eval"
+    out.mkdir(exist_ok=True)
+
+    # hlavné metriky iba na hodinách spoločných pre dostupné hlavné modely a baselines (pravidlá 9 a 12);
+    # ablácie zvlášť, každá so svojím hlavným modelom – neúplná ablácia nesmie zúžiť hlavné porovnanie
+    present = set(df["model"])
+    main_models = [m for m in C.MAIN_MODELS + C.BASELINE_MODELS if m in present]
+    if not main_models:
+        raise SystemExit("Žiadny hlavný model ani baseline – spusti python src/evaluate.py --baselines")
+    other = sorted(present - set(main_models) - set(C.ABLATION_PARENT))
+    if other:
+        print(f"INFO: modely mimo dohody {other} nie sú v hlavných metrikách (pravidlá 10 a 12).")
+    main = common_rows(df, main_models, "hlavné metriky")
+    primary = report(main[main["y_mask"] == 1], out, suffix="")
+    secondary = report(main, out, suffix="_all_hours")
+    abl = ablation_report(df, out)
 
     n_prim, n_all = primary["overall"]["n"].iloc[0], secondary["overall"]["n"].iloc[0]
     print(f"\nCelkovo – PRIMÁRNE (y_mask = 1, {n_prim:.0f} letisko-hodín na model):\n", primary["overall"].round(2))
@@ -151,7 +159,52 @@ def evaluate(data: Path, results: Path, horizon: int) -> None:
     print("\nMAE podľa počasia (min), primárne y_mask = 1:\n", by_w["MAE"].round(2))
     print("n letisko-hodín podľa počasia (y_mask = 1):", by_w["n"].iloc[:, 0].astype(int).to_dict())
     print(f"Iba informatívne (málo vzoriek, nie do záverov): {C.INFORMATIVE_CATEGORIES}")
+    if abl is not None:
+        print("\nAblácie (každá so svojím hlavným modelom na ich spoločných hodinách), primárne y_mask = 1:\n",
+              abl.round(2))
     print(f"\nTabuľky uložené v {out}")
+
+
+def common_rows(df: pd.DataFrame, models: list[str], what: str) -> pd.DataFrame:
+    """Iba dané modely a iba (timestamp, airport), ktoré majú všetky z nich; pri orezaní vypíše POZOR."""
+    d = df[df["model"].isin(models)]
+    common = d.groupby(["timestamp", "airport"])["model"].transform("nunique") == len(models)
+    if not common.all():
+        short = d[~common].groupby("model").size()
+        print(f"POZOR ({what}): {int((~common).sum())} riadkov nemajú všetky modely {models}, vynechávam ich: "
+              f"{short.to_dict()}")
+    return d[common].copy()
+
+
+def ablation_report(df: pd.DataFrame, out: Path) -> pd.DataFrame | None:
+    """metrics_ablations_{overall,by_weather,by_airport}[_all_hours].csv: každá ablácia a jej hlavný model
+    na ich spoločných hodinách (pravidlo 12). Bez ablácií sa staré tabuľky zmažú a vráti sa None."""
+    for old in out.glob("metrics_ablations_*.csv"):
+        old.unlink()
+    present = set(df["model"])
+    frames = []
+    for abl, parent in C.ABLATION_PARENT.items():
+        if abl not in present:
+            continue
+        if parent not in present:
+            print(f"POZOR: ablácia {abl} bez hlavného modelu {parent} – nedá sa porovnať.")
+            continue
+        frames.append(common_rows(df, [abl, parent], f"{abl} vs {parent}").assign(ablacia=abl))
+    if not frames:
+        return None
+    d = pd.concat(frames, ignore_index=True)
+    overall = None
+    for suffix, sub in [("", d[d["y_mask"] == 1]), ("_all_hours", d)]:
+        tables = {
+            "overall": sub.groupby(["ablacia", "model"]).apply(metrics, include_groups=False),
+            "by_weather": sub.groupby(["ablacia", "weather_cat", "model"], observed=True)
+                             .apply(metrics, include_groups=False),
+            "by_airport": sub.groupby(["ablacia", "airport", "model"]).apply(metrics, include_groups=False),
+        }
+        for name, t in tables.items():
+            t.round(3).to_csv(out / f"metrics_ablations_{name}{suffix}.csv")
+        overall = tables["overall"] if suffix == "" else overall
+    return overall
 
 
 if __name__ == "__main__":

@@ -26,15 +26,16 @@ import evaluate as E
 from weather_analysis import CAT_LABELS, DIV, INK, MIN_N, SURFACE, colorbar, fmt, style_axes
 
 EAST, WEST = ["PHL", "LGA", "BOS"], ["ORD", "DTW", "CLE"]   # H1: koridor PHL–LGA–BOS vs západ
-BASELINES = ["persistence", "hourmean"]
+BASELINES = C.BASELINE_MODELS
 # modely v pevnom poradí slotov referenčnej palety; baselines sivé (referencia, nie kategória)
 MODEL_STYLE = {"gconvgru": ("GConvGRU", "#2a78d6"), "convlstm": ("ConvLSTM", "#eb6834"),
                "persistence": ("Persistence", "#52514e"), "hourmean": ("Hourmean", "#c3c2b7")}
-MAIN_MODELS = ["gconvgru", "convlstm"]   # H1 a tabuľka architektúr iba pre tieto (pravidlo 12)
+MAIN_MODELS = C.MAIN_MODELS   # H1 a tabuľka architektúr iba pre tieto (pravidlo 12)
 # ablácie (pravidlo 12): rovnaká farba ako hlavný model, svetlejšia a šrafovaná, poradie hneď za hlavným modelom
 ABLATIONS = {"gconvgru_noweather": ("GConvGRU bez počasia", "gconvgru", "//"),
              "gconvgru_noweights": ("GConvGRU bez váh hrán", "gconvgru", "xx"),
              "convlstm_noweather": ("ConvLSTM bez počasia", "convlstm", "//")}
+assert {a: p for a, (_, p, _) in ABLATIONS.items()} == C.ABLATION_PARENT, "ABLATIONS nesedí s config.ABLATION_PARENT"
 EXTRA_COLORS = ["#1baf7a", "#eda100", "#e87ba4", "#4a3aa7"]   # iné, nedohodnuté modely
 N_BOOT = 2000
 
@@ -94,15 +95,7 @@ def load_predictions(data: Path = C.DATA_PROCESSED, results: Path = C.RESULTS, h
     return df
 
 
-def _common(df: pd.DataFrame, models: list[str], what: str) -> pd.DataFrame:
-    """Iba dané modely a iba (timestamp, airport), ktoré majú všetky z nich; pri orezaní vypíše POZOR."""
-    d = df[df["model"].isin(models)]
-    common = d.groupby(["timestamp", "airport"])["model"].transform("nunique") == len(models)
-    if not common.all():
-        short = d[~common].groupby("model").size()
-        print(f"POZOR ({what}): {int((~common).sum())} riadkov nemajú všetky modely {models}, vynechávam ich: "
-              f"{short.to_dict()}")
-    return d[common].copy()
+_common = E.common_rows   # rovnaké pravidlo spoločných hodín ako v evaluate.py
 
 
 def main_frame(df: pd.DataFrame) -> pd.DataFrame:

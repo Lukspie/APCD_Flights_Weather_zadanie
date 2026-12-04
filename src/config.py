@@ -134,6 +134,13 @@ def pred_path(model: str, horizon: int = 1) -> Path:
     return RESULTS / f"pred_{model}_h{horizon}.csv"
 
 
+# --- Pravidlá 9 a 12: ktoré modely tvoria hlavné porovnanie a ktoré sú ablácie --------------------------
+MAIN_MODELS = ["gconvgru", "convlstm"]
+BASELINE_MODELS = ["persistence", "hourmean"]
+ABLATION_PARENT = {"gconvgru_noweather": "gconvgru", "gconvgru_noweights": "gconvgru",
+                   "convlstm_noweather": "convlstm"}
+
+
 # --- results/<model>_best_config.json od B a C (prompt bod 5) – presná schéma ---------------------------
 # kľúč -> typ, v poradí z dohody; float prijme aj int (napr. dropout 0), int neprijme bool
 _BEST_CONFIG_HEAD = {"model": str, "trainable_params": int, "cell": str, "spatial_op": str, "hidden": int, "layers": int}
