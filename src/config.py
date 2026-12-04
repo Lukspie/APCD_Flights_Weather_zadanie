@@ -132,3 +132,22 @@ MAX_GIT_FILE_MB = 50
 
 def pred_path(model: str, horizon: int = 1) -> Path:
     return RESULTS / f"pred_{model}_h{horizon}.csv"
+
+
+# --- results/<model>_best_config.json od B a C (prompt bod 5) – presná schéma ---------------------------
+# kľúč -> typ, v poradí z dohody; float prijme aj int (napr. dropout 0), int neprijme bool
+_BEST_CONFIG_HEAD = {"model": str, "trainable_params": int, "cell": str, "spatial_op": str, "hidden": int, "layers": int}
+_BEST_CONFIG_TAIL = {"dropout": float, "lr": float, "batch_size": int, "epochs_trained": int, "best_val_mae": float,
+                     "n_configs_tried": int, "data_version": str, "seed": int}
+BEST_CONFIG_SCHEMA = {
+    "gconvgru": {**_BEST_CONFIG_HEAD, "K": int, "edge_weight": bool, **_BEST_CONFIG_TAIL},
+    "convlstm": {**_BEST_CONFIG_HEAD, "kernel_width": int, **_BEST_CONFIG_TAIL},
+}
+BEST_CONFIG_FIXED = {   # povinné hodnoty
+    "gconvgru": {"model": "gconvgru", "cell": "GRU", "spatial_op": "ChebConv"},
+    "convlstm": {"model": "convlstm", "cell": "LSTM", "spatial_op": "Conv2d"},
+}
+
+
+def best_config_path(model: str, results: Path = RESULTS) -> Path:
+    return results / f"{model}_best_config.json"

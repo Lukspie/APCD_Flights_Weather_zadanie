@@ -27,8 +27,6 @@ BASELINES = ["persistence", "hourmean"]
 MODEL_STYLE = {"gconvgru": ("GConvGRU", "#2a78d6"), "convlstm": ("ConvLSTM", "#eb6834"),
                "persistence": ("Persistence", "#52514e"), "hourmean": ("Hourmean", "#c3c2b7")}
 EXTRA_COLORS = ["#1baf7a", "#eda100", "#e87ba4", "#4a3aa7"]   # ďalšie modely (napr. ablácia)
-ARCH = {"gconvgru": {"bunka": "GRU (2 brány)", "priestorová operácia": "ChebConv na grafe, váhy hrán podľa vzdialenosti"},
-        "convlstm": {"bunka": "LSTM (3 brány + pamäťová bunka)", "priestorová operácia": "Conv2d na mriežke 1×6"}}
 N_BOOT = 2000
 
 
@@ -247,23 +245,49 @@ def wilcoxon_table(results: Path = C.RESULTS, suffix: str = "") -> pd.DataFrame:
     return t
 
 
+CONFIG_LABELS = {"trainable_params": "trénovateľné parametre", "cell": "bunka", "spatial_op": "priestorová operácia",
+                 "hidden": "hidden", "layers": "vrstvy", "K": "K (ChebConv)", "edge_weight": "váhy hrán",
+                 "kernel_width": "šírka kernelu (Conv2d)", "dropout": "dropout", "lr": "lr", "batch_size": "batch",
+                 "epochs_trained": "trénované epochy", "best_val_mae": "najlepšia val MAE (min)",
+                 "n_configs_tried": "skúšané konfigurácie", "data_version": "verzia dát", "seed": "seed"}
+
+
+def _fmt_config_value(v) -> str:
+    if isinstance(v, bool):
+        return "áno" if v else "nie"
+    if isinstance(v, int):
+        return f"{v:,}".replace(",", " ")
+    if isinstance(v, float):
+        return f"{v:g}".replace(".", ",")
+    return str(v)
+
+
 def architecture_table(results: Path = C.RESULTS) -> pd.DataFrame:
-    """Tabuľka architektúr z results/<model>_best_config.json (B a C); chýbajúci súbor = „čaká na B/C“."""
-    rows = []
+    """Tabuľka architektúr z results/<model>_best_config.json podľa config.BEST_CONFIG_SCHEMA (B a C).
+    Riadky = kľúče schémy, stĺpce = modely. „čaká na B/C“ = súbor ešte nie je, „chýba“ = chýba kľúč,
+    „–“ = kľúč sa modelu netýka (K a váhy hrán iba GConvGRU, šírka kernelu iba ConvLSTM)."""
+    in_schema = {k for s in C.BEST_CONFIG_SCHEMA.values() for k in s if k != "model"}
+    keys = [k for k in CONFIG_LABELS if k in in_schema] + sorted(in_schema - set(CONFIG_LABELS))
+    cols = {}
     for model, who in [("gconvgru", "B"), ("convlstm", "C")]:
-        path = results / f"{model}_best_config.json"
-        row = {"model": MODEL_STYLE[model][0], **ARCH[model]}
-        if not path.exists():
-            row.update({"trénovateľné parametre": f"čaká na {who}", "hidden": "–", "vrstvy": "–", "K / kernel": "–",
-                        "konfigurácia": f"{path.name} chýba"})
-        else:
-            cfg = json.loads(path.read_text(encoding="utf-8"))
-            pick = lambda *keys: next((cfg[k] for k in keys if k in cfg), "?")  # noqa: E731
-            params = pick("trainable_params", "n_params", "num_params", "params", "parametre")
-            row.update({"trénovateľné parametre": f"{params:,}".replace(",", " ") if isinstance(params, int) else params,
-                        "hidden": pick("hidden", "hidden_dim", "hidden_channels"),
-                        "vrstvy": pick("layers", "num_layers", "n_layers"),
-                        "K / kernel": pick("K", "k", "kernel", "kernel_size", "kernel_width"),
-                        "konfigurácia": json.dumps(cfg, ensure_ascii=False)})
-        rows.append(row)
-    return pd.DataFrame(rows).set_index("model")
+        schema, path = C.BEST_CONFIG_SCHEMA[model], C.best_config_path(model, results)
+        cfg, note = None, f"čaká na {who}"
+        if path.exists():
+            try:
+                cfg = json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                note = "neplatný JSON"
+        col = {}
+        for k in keys:
+            if k not in schema:
+                col[k] = "–"
+            elif cfg is None:
+                col[k] = note
+            elif k not in cfg:
+                col[k] = "chýba"
+            else:
+                col[k] = _fmt_config_value(cfg[k])
+        cols[MODEL_STYLE[model][0]] = col
+    t = pd.DataFrame(cols)
+    t.index = [CONFIG_LABELS.get(k, k) for k in t.index]
+    return t
