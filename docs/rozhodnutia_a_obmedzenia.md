@@ -239,6 +239,13 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Prečo: hypotézy zapísané pred výsledkami chránia pred tým, aby sme si vysvetlenie vybrali až podľa toho, čo vyjde. Commit s týmto zápisom predchádza v histórii predikciám B a C.
 - Dopad: notebook 03 (porovnanie modelov) testuje každú hypotézu zvlášť; výsledok (potvrdená / nepotvrdená) zapíšeme bez úpravy hypotéz.
 
+### [Rozhodnutie] Konvencia ablácií a schéma best_config.json
+- Dátum, autor: 2026-12-04, A
+- Čo: ablácie sa ukladajú ako samostatné predikcie vo formáte z pravidla 10 – `results/pred_gconvgru_noweather_h1.csv` (bez meteorologických príznakov), `results/pred_gconvgru_noweights_h1.csv` (GConvGRU s `edge_weight` = 1) a `results/pred_convlstm_noweather_h1.csv`, so stĺpcom `model` = `gconvgru_noweather`, `gconvgru_noweights` resp. `convlstm_noweather` (pravidlo 12). `best_config.json` majú iba hlavné modely, s presnou schémou `config.BEST_CONFIG_SCHEMA`, ktorú B a C overia pred pushom cez `python src/check_env.py --role B|C --best-config`.
+- Prečo: pevné názvy umožnia `evaluate.py` a notebooku 03 spracovať ablácie bez ručných zásahov – zobrazia sa ako samostatné riadky (v grafoch farbou hlavného modelu, svetlejšie a šrafované), ale H1 a tabuľka architektúr berú iba hlavné modely `gconvgru` a `convlstm`. Ablácia `gconvgru_noweights` oddelí prínos skutočných vzdialeností v grafe (zápis *Modely sa líšia nielen priestorom, ale aj rekurentnou bunkou*).
+- Dopad: porovnanie berie iba hodiny spoločné pre všetky modely, preto ablácia musí mať predikcie pre všetky cieľové hodiny testu – inak by zúžila aj porovnanie hlavných modelov (`load_predictions` a `evaluate.py` to vypíšu ako POZOR).
+- Overené: falošné predikcie troch ablácií na dummy dátach – 7 modelov v tabuľkách aj grafoch, H1 nezmenené (n = 2039), tabuľka architektúr iba GConvGRU a ConvLSTM.
+
 ---
 
 ## B – GConvGRU

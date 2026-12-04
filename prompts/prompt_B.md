@@ -59,6 +59,9 @@ upravené pravidlá k tejto verzii dát.
    `data_version` z `data/processed/meta.json`, `seed` = 42. Pred pushom over:
    `python src/check_env.py --role B --best-config` (exit 0 = súbor zodpovedá schéme).
 6. **Ak je čas:** ablácia bez meteorologických príznakov (`config.WEATHER_FEATURES`), graf s váhami vs bez.
+   Ablácie ukladaj ako samostatné súbory `results/pred_gconvgru_noweights_h1.csv` a
+   `results/pred_gconvgru_noweather_h1.csv` so stĺpcom `model` = `gconvgru_noweights` resp. `gconvgru_noweather`.
+   `best_config.json` sa robí iba pre hlavný model.
 
 ## Výstupy
 `src/gconvgru.py`, `src/train_gconvgru.py`, `results/pred_gconvgru_h1.csv`, tréningové krivky a tabuľka ladenia
