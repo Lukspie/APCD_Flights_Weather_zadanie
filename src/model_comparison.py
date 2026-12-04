@@ -6,6 +6,10 @@ Hypotézy H1–H3 sú zapísané v zápisníku pred výsledkami (*Hypotézy o mo
 
 Intervaly: blokový bootstrap po dňoch (UTC) – hodiny toho istého dňa sú autokorelované, bootstrap po hodinách by dal
 príliš úzke intervaly.
+
+Spoločné hodiny: hlavné tabuľky, grafy, H1 a Wilcoxon sa počítajú na hodinách spoločných pre gconvgru, convlstm,
+persistence a hourmean (main_frame). Ablácie (pravidlo 12) sa porovnávajú oddelene, každá iba so svojím hlavným
+modelom na ich spoločných hodinách (ablation_frames, ablation_vs_main) – neúplná ablácia hlavné porovnanie nezúži.
 """
 from __future__ import annotations
 
@@ -65,7 +69,8 @@ def style(model: str, order: list[str]) -> tuple[str, str, str | None]:
 # --- dáta ----------------------------------------------------------------------------------------------
 
 def load_predictions(data: Path = C.DATA_PROCESSED, results: Path = C.RESULTS, horizon: int = 1) -> pd.DataFrame:
-    """Všetky pred_*_h{horizon}.csv + kategória počasia + y_mask; iba (timestamp, airport) spoločné pre všetky modely."""
+    """Všetky pred_*_h{horizon}.csv + kategória počasia + y_mask, bez orezania na spoločné hodiny.
+    Spoločné hodiny určuje až main_frame() (hlavné modely + baselines) a ablation_frames() (ablácia + jej model)."""
     files = sorted(results.glob(f"pred_*_h{horizon}.csv"))
     if not files:
         raise FileNotFoundError(f"žiadne {results}/pred_*_h{horizon}.csv – spusti python src/evaluate.py --baselines")
@@ -80,12 +85,6 @@ def load_predictions(data: Path = C.DATA_PROCESSED, results: Path = C.RESULTS, h
                                                                              on=["timestamp", "airport"], how="left")
     if df["y_mask"].isna().any() or df["weather_cat"].isna().any():
         raise ValueError("niektoré predikcie nemajú y_mask alebo kategóriu – timestamp mimo data/processed?")
-    n_models = df["model"].nunique()
-    common = df.groupby(["timestamp", "airport"])["model"].transform("nunique") == n_models
-    if not common.all():   # napr. neúplná ablácia by zúžila aj porovnanie hlavných modelov
-        short = df[~common].groupby("model").size()
-        print(f"POZOR: {int((~common).sum())} riadkov nemajú všetky modely, vynechávam ich: {short.to_dict()}")
-    df = df[common].copy()
     df["err"] = df["y_pred"] - df["y_true"]
     df["abs_err"] = df["err"].abs()
     df["date"] = df["timestamp"].dt.date
@@ -93,6 +92,42 @@ def load_predictions(data: Path = C.DATA_PROCESSED, results: Path = C.RESULTS, h
     df["weather_cat"] = pd.Categorical(df["weather_cat"], categories=C.WEATHER_CATEGORIES, ordered=True)
     df["airport"] = pd.Categorical(df["airport"], categories=C.AIRPORTS, ordered=True)
     return df
+
+
+def _common(df: pd.DataFrame, models: list[str], what: str) -> pd.DataFrame:
+    """Iba dané modely a iba (timestamp, airport), ktoré majú všetky z nich; pri orezaní vypíše POZOR."""
+    d = df[df["model"].isin(models)]
+    common = d.groupby(["timestamp", "airport"])["model"].transform("nunique") == len(models)
+    if not common.all():
+        short = d[~common].groupby("model").size()
+        print(f"POZOR ({what}): {int((~common).sum())} riadkov nemajú všetky modely {models}, vynechávam ich: "
+              f"{short.to_dict()}")
+    return d[common].copy()
+
+
+def main_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Hlavné porovnanie: GConvGRU, ConvLSTM, persistence, hourmean (tie, ktoré existujú) na ich spoločných hodinách.
+    Ablácie a iné modely sem nepatria, aby neúplná ablácia nezúžila porovnanie hlavných modelov."""
+    present = set(df["model"])
+    models = [m for m in MAIN_MODELS + BASELINES if m in present]
+    other = sorted(present - set(models) - set(ABLATIONS))
+    if other:
+        print(f"INFO: modely mimo dohody {other} nie sú v hlavnom porovnaní (pravidlá 10 a 12).")
+    return _common(df, models, "hlavné porovnanie")
+
+
+def ablation_frames(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Každá ablácia spolu so svojím hlavným modelom, iba na ich spoločných hodinách."""
+    present = set(df["model"])
+    out = {}
+    for abl, (_, parent, _) in ABLATIONS.items():
+        if abl not in present:
+            continue
+        if parent not in present:
+            print(f"POZOR: ablácia {abl} bez hlavného modelu {parent} – nedá sa porovnať.")
+            continue
+        out[abl] = _common(df, [abl, parent], f"{abl} vs {parent}")
+    return out
 
 
 def overall(df: pd.DataFrame) -> pd.DataFrame:
@@ -264,11 +299,88 @@ def plot_h1(t: pd.DataFrame) -> plt.Figure:
 
 # --- Wilcoxon a architektúry -----------------------------------------------------------------------------
 
-def wilcoxon_table(results: Path = C.RESULTS, suffix: str = "") -> pd.DataFrame:
-    """Párový Wilcoxon podľa počasia z evaluate.py (results/eval/wilcoxon_by_weather*.csv)."""
-    t = pd.read_csv(results / "eval" / f"wilcoxon_by_weather{suffix}.csv")
-    t["obe_baselines"] = t["model_a"].isin(BASELINES) & t["model_b"].isin(BASELINES)
-    return t
+def wilcoxon_main(df: pd.DataFrame, min_n: int = 10) -> pd.DataFrame:
+    """Párový Wilcoxon na absolútnych chybách medzi modelmi hlavného porovnania, podľa počasia (y_mask = 1).
+    Počíta sa priamo na main_frame(), nie zo súboru evaluate.py, aby ho neovplyvnili ablácie."""
+    import itertools
+
+    from scipy.stats import wilcoxon
+
+    d = df[df["y_mask"] == 1]
+    wide = d.pivot_table(index=["timestamp", "airport", "weather_cat"], columns="model", values="abs_err",
+                         observed=True).reset_index()
+    models = model_order(d["model"].unique())
+    rows = []
+    for cat in C.WEATHER_CATEGORIES:
+        sub = wide[wide["weather_cat"] == cat]
+        for a, b in itertools.combinations(models, 2):
+            row = {"weather_cat": cat, "model_a": a, "model_b": b, "n": len(sub),
+                   "MAE_a_minus_b": np.nan, "W": np.nan, "p_value": np.nan}
+            if len(sub) >= min_n:
+                stat, p = wilcoxon(sub[a], sub[b])
+                row.update({"MAE_a_minus_b": sub[a].mean() - sub[b].mean(), "W": stat, "p_value": p})
+            row["obe_baselines"] = a in BASELINES and b in BASELINES
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+# --- ablácie: každá iba so svojím hlavným modelom ---------------------------------------------------------
+
+def ablation_vs_main(frames: dict[str, pd.DataFrame], n_boot: int = N_BOOT, seed: int = C.SEED) -> pd.DataFrame:
+    """Rozdiel MAE ablácia − hlavný model (y_mask = 1) celkovo a podľa počasia, na ich spoločných hodinách,
+    s 95 % intervalom z bootstrapu po dňoch (párovo). Rozdiel > 0 = ablácia je horšia, odstránená časť pomáha."""
+    rows = []
+    for abl, d in frames.items():
+        parent = ABLATIONS[abl][1]
+        d = d[d["y_mask"] == 1]
+        w = d.pivot_table(index=["timestamp", "airport", "date", "weather_cat"], columns="model", values="abs_err",
+                          observed=True).dropna().reset_index()
+        w["d"] = w[abl] - w[parent]
+        w["skupina"] = w["weather_cat"].astype(str)
+        both = pd.concat([w, w.assign(skupina="spolu")])
+        s = both.pivot_table(index="date", columns="skupina", values="d", aggfunc="sum", fill_value=0)
+        n = both.pivot_table(index="date", columns="skupina", values="d", aggfunc="count", fill_value=0)
+        wb = _boot_weights(len(s), n_boot, seed)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            boot = (wb @ s.to_numpy()) / (wb @ n.to_numpy())
+        lo, hi = np.nanpercentile(boot, [2.5, 97.5], axis=0)
+        mae = both.groupby("skupina")[[parent, abl]].mean()
+        for k, g in enumerate(s.columns):
+            rows.append({"ablacia": abl, "hlavny_model": parent, "skupina": g, "n": int(n[g].sum()),
+                         "MAE_hlavny": mae.loc[g, parent], "MAE_ablacia": mae.loc[g, abl],
+                         "rozdiel": s[g].sum() / n[g].sum(), "ci_low": lo[k], "ci_high": hi[k]})
+    if not rows:
+        return pd.DataFrame()
+    t = pd.DataFrame(rows)
+    t["skupina"] = pd.Categorical(t["skupina"], categories=["spolu"] + C.WEATHER_CATEGORIES, ordered=True)
+    t["ablacia"] = pd.Categorical(t["ablacia"], categories=list(ABLATIONS), ordered=True)
+    return t.sort_values(["ablacia", "skupina"]).set_index(["ablacia", "skupina"])
+
+
+def plot_ablations(t: pd.DataFrame) -> plt.Figure:
+    present = set(t.index.get_level_values("ablacia"))
+    abls = [a for a in ABLATIONS if a in present]   # poradie: ablácie GConvGRU, potom ConvLSTM
+    groups = ["spolu"] + C.WEATHER_CATEGORIES
+    fig, axes = plt.subplots(1, len(abls), figsize=(4.6 * len(abls), 3.6), sharey=True, squeeze=False)
+    for ax, abl in zip(axes[0], abls):
+        sub = t.xs(abl, level="ablacia").reindex(groups).dropna(subset=["rozdiel"])
+        y = np.array([groups.index(g) for g in sub.index])
+        parent_color = MODEL_STYLE[ABLATIONS[abl][1]][1]
+        colors = [INK["muted"] if g == "Ine" else parent_color for g in sub.index]
+        ax.errorbar(sub["rozdiel"], y, xerr=[sub["rozdiel"] - sub["ci_low"], sub["ci_high"] - sub["rozdiel"]],
+                    fmt="none", ecolor=INK["secondary"], elinewidth=1.2, capsize=2)
+        ax.scatter(sub["rozdiel"], y, s=45, color=colors, zorder=3, edgecolor=SURFACE, linewidth=1.2)
+        ax.axvline(0, color=INK["axis"], lw=1)
+        style_axes(ax, grid_axis="x")
+        ax.set_yticks(range(len(groups)), ["Spolu" if g == "spolu" else CAT_LABELS[g] for g in groups])
+        ax.set_title(f"{ABLATIONS[abl][0]}\n(n = {int(sub.loc['spolu', 'n']) if 'spolu' in sub.index else 0})",
+                     loc="left", fontsize=10, color=INK["primary"])
+        ax.set_xlabel("MAE ablácia − hlavný model (min)", color=INK["secondary"])
+    axes[0, 0].invert_yaxis()
+    fig.suptitle("Ablácie oproti svojmu hlavnému modelu, test, y_mask = 1; > 0 = bez danej časti je model horší; "
+                 "95 % interval z bootstrapu po dňoch; Iné iba informatívne", x=0.01, ha="left", color=INK["primary"])
+    fig.tight_layout()
+    return fig
 
 
 CONFIG_LABELS = {"trainable_params": "trénovateľné parametre", "cell": "bunka", "spatial_op": "priestorová operácia",
