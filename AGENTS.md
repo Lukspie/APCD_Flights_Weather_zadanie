@@ -1,0 +1,1 @@
+Záväzné pravidlá tohto projektu sú v CLAUDE.md – prečítaj si ho celý na začiatku každého sedenia a riaď sa ním. Úloha jednotlivých osôb je v prompts/prompt_<A|B|C>.md. Kde sa v CLAUDE.md alebo v promptoch píše ‚Claude Code‘, myslí sa tým aj Codex.

@@ -267,6 +267,12 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Prečo: inštalácia PyG niekedy povýši alebo zníži torch, čím by B mal iné prostredie ako A a C (pravidlo 13); a verzie nahlásené až s výsledkami by prišli neskoro – C a A by medzitým pracovali bez nich.
 - Overené simuláciou troch stavov prostredia B (PyG chýba / PyG s torch 2.5.1 / PyG s torch 2.6.0+cu124).
 
+### [Rozhodnutie] AGENTS.md pre Codex
+- Dátum, autor: 2026-12-06, A
+- Čo: B používa Codex, ktorý nenačíta `CLAUDE.md`, ale `AGENTS.md`. V koreni repa je preto `AGENTS.md`, ktorý Codex odkazuje na `CLAUDE.md` (záväzné pravidlá, prečítať celý na začiatku každého sedenia) a na `prompts/prompt_<A|B|C>.md`; kde sa píše „Claude Code“, myslí sa tým aj Codex. `AGENTS.md` vlastní A (tabuľka vlastníctva v `CLAUDE.md`).
+- Prečo: bez toho by Codex u B nepoznal spoločné pravidlá (uzly, maska, formát predikcií, git, zápisník). Výnimka zo zmrazenia infraštruktúry, schválená osobou A; pravidlá sa nemenia, ostávajú iba v `CLAUDE.md`.
+- Dopad: B dostane `AGENTS.md` pri `git merge origin/main`.
+
 ---
 
 ## B – GConvGRU
