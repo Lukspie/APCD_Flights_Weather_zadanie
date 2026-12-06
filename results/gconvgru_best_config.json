@@ -1,0 +1,18 @@
+{
+  "model": "gconvgru",
+  "trainable_params": 10881,
+  "cell": "GRU",
+  "spatial_op": "ChebConv",
+  "hidden": 32,
+  "layers": 2,
+  "K": 1,
+  "edge_weight": true,
+  "dropout": 0.2,
+  "lr": 0.001,
+  "batch_size": 64,
+  "epochs_trained": 42,
+  "best_val_mae": 6.2496,
+  "n_configs_tried": 20,
+  "data_version": "v1",
+  "seed": 42
+}

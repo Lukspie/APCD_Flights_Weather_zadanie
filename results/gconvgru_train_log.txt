@@ -1,0 +1,25 @@
+dáta processed (v1), F = 13, okná train/val/test = 6115/1313/1314, y z train (y_mask=1): mean 13.40, std 26.33 min, torch 2.5.1+cpu, 8 vlákien
+výstupy -> results
+[ 1/20] {'hidden': 32, 'K': 2, 'layers': 2, 'lr': 0.0005, 'dropout': 0.0} -> best val MAE 6.589 min (epocha 17, spolu 27), 169 s
+[ 2/20] {'hidden': 32, 'K': 1, 'layers': 1, 'lr': 0.0005, 'dropout': 0.2} -> best val MAE 6.308 min (epocha 66, spolu 76), 142 s
+[ 3/20] {'hidden': 64, 'K': 2, 'layers': 1, 'lr': 0.0005, 'dropout': 0.2} -> best val MAE 6.396 min (epocha 19, spolu 29), 93 s
+[ 4/20] {'hidden': 64, 'K': 1, 'layers': 2, 'lr': 0.0005, 'dropout': 0.2} -> best val MAE 6.272 min (epocha 30, spolu 40), 152 s
+[ 5/20] {'hidden': 64, 'K': 1, 'layers': 2, 'lr': 0.001, 'dropout': 0.0} -> best val MAE 6.273 min (epocha 11, spolu 21), 77 s
+[ 6/20] {'hidden': 32, 'K': 3, 'layers': 1, 'lr': 0.001, 'dropout': 0.2} -> best val MAE 6.516 min (epocha 30, spolu 40), 154 s
+[ 7/20] {'hidden': 32, 'K': 2, 'layers': 2, 'lr': 0.001, 'dropout': 0.2} -> best val MAE 6.367 min (epocha 18, spolu 28), 163 s
+[ 8/20] {'hidden': 32, 'K': 2, 'layers': 1, 'lr': 0.0005, 'dropout': 0.2} -> best val MAE 6.416 min (epocha 49, spolu 59), 163 s
+[ 9/20] {'hidden': 128, 'K': 1, 'layers': 2, 'lr': 0.0005, 'dropout': 0.0} -> best val MAE 6.313 min (epocha 10, spolu 20), 90 s
+[10/20] {'hidden': 32, 'K': 1, 'layers': 1, 'lr': 0.0005, 'dropout': 0.0} -> best val MAE 6.273 min (epocha 40, spolu 50), 84 s
+[11/20] {'hidden': 32, 'K': 1, 'layers': 1, 'lr': 0.001, 'dropout': 0.2} -> best val MAE 6.372 min (epocha 16, spolu 26), 45 s
+[12/20] {'hidden': 32, 'K': 1, 'layers': 2, 'lr': 0.001, 'dropout': 0.2} -> best val MAE 6.250 min (epocha 32, spolu 42), 142 s
+[13/20] {'hidden': 128, 'K': 3, 'layers': 1, 'lr': 0.001, 'dropout': 0.2} -> best val MAE 6.389 min (epocha 7, spolu 17), 89 s
+[14/20] {'hidden': 128, 'K': 3, 'layers': 2, 'lr': 0.0005, 'dropout': 0.2} -> best val MAE 6.470 min (epocha 12, spolu 22), 244 s
+[15/20] {'hidden': 64, 'K': 2, 'layers': 1, 'lr': 0.001, 'dropout': 0.0} -> best val MAE 6.370 min (epocha 11, spolu 21), 59 s
+[16/20] {'hidden': 64, 'K': 2, 'layers': 2, 'lr': 0.0005, 'dropout': 0.0} -> best val MAE 6.492 min (epocha 12, spolu 22), 129 s
+[17/20] {'hidden': 128, 'K': 2, 'layers': 2, 'lr': 0.001, 'dropout': 0.2} -> best val MAE 6.367 min (epocha 7, spolu 17), 125 s
+[18/20] {'hidden': 128, 'K': 3, 'layers': 2, 'lr': 0.001, 'dropout': 0.2} -> best val MAE 6.436 min (epocha 7, spolu 17), 184 s
+[19/20] {'hidden': 32, 'K': 2, 'layers': 2, 'lr': 0.001, 'dropout': 0.0} -> best val MAE 6.530 min (epocha 12, spolu 22), 115 s
+[20/20] {'hidden': 64, 'K': 3, 'layers': 2, 'lr': 0.001, 'dropout': 0.2} -> best val MAE 6.455 min (epocha 13, spolu 23), 191 s
+
+najlepšia konfigurácia #12: {'hidden': 32, 'K': 1, 'layers': 2, 'lr': 0.001, 'dropout': 0.2}, val MAE 6.250 min
+predikcie: 7884 riadkov (1314 hodín x 6), best_config: {'model': 'gconvgru', 'trainable_params': 10881, 'cell': 'GRU', 'spatial_op': 'ChebConv', 'hidden': 32, 'layers': 2, 'K': 1, 'edge_weight': True, 'dropout': 0.2, 'lr': 0.001, 'batch_size': 64, 'epochs_trained': 42, 'best_val_mae': 6.2496, 'n_configs_tried': 20, 'data_version': 'v1', 'seed': 42}
