@@ -1,0 +1,23 @@
+{
+  "hidden": 32,
+  "K": 1,
+  "layers": 2,
+  "lr": 0.001,
+  "dropout": 0.2,
+  "edge_weight": true,
+  "trainable_params": 10305,
+  "best_val_mae": 6.24049186706543,
+  "best_epoch": 35,
+  "epochs_trained": 45,
+  "features": [
+    "avg_dep_delay",
+    "avg_arr_delay",
+    "n_flights",
+    "hour_sin",
+    "hour_cos",
+    "dow_sin",
+    "dow_cos"
+  ],
+  "data_version": "v1",
+  "seed": 42
+}

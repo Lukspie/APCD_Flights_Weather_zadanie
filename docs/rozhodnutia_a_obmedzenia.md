@@ -279,6 +279,49 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 
 <!-- Zápisy osoby B: architektúra, hyperparametre, problémy s knižnicou, obmedzenia modelu -->
 
+### [Obmedzenie] Tréning na CPU – RTX 5070 nepodporuje torch 2.5.1
+- Dátum, autor: 2026-12-06, B
+- Čo: RTX 5070 (Blackwell, sm_120) potrebuje CUDA 12.8 build, ktorý existuje až od torch 2.7.0 (index cu128: 2.7.0–2.11.0); buildy 2.5.1+cu121/cu124 nemajú kernely pre sm_120. Používam `torch==2.5.1+cpu`, ostatné balíky presne podľa `requirements.txt` (Python 3.11.9, venv). `check_env.py` pri torch +cu128 navrhuje `torch==2.5.1 --index-url …/cu128`, ktorý neexistuje – nahlásené A.
+- Prečo: pravidlo 13 – rovnaká verzia torch pre celý tím (rovnako ako C).
+- Dopad: iba dlhší tréning (ladenie 20 konfigurácií 43 min), výsledky nie (rovnaká verzia, seed 42).
+
+### [Rozhodnutie] GConvGRU ručne cez ChebConv namiesto torch_geometric_temporal
+- Dátum, autor: 2026-12-06, B
+- Čo: `torch_geometric_temporal` 0.56.2 sa nedá importovať: Smart App Control vo Windows blokuje nepodpísané natívne knižnice `torch_sparse` a `torch_scatter` (WinError 4551, wheely +pt25cpu z data.pyg.org) a PyG Temporal importuje `torch_sparse` napevno v `__init__` (cez EvolveGCNO). Podľa záložného postupu z promptu B je GConvGRU v `src/gconvgru.py` napísaný cez `torch_geometric.nn.ChebConv` (`torch_geometric==2.8.1`, ktorý bez `torch_sparse` funguje, iba ho vypne) s rovnakými rovnicami ako `torch_geometric_temporal.nn.recurrent.GConvGRU` (Seo et al. 2018): Z = σ(Cheb(X) + Cheb(H)), R = σ(Cheb(X) + Cheb(H)), H̃ = tanh(Cheb(X) + Cheb(H ⊙ R)), H' = Z ⊙ H + (1 − Z) ⊙ H̃, normalizácia „sym" ako v PyG Temporal. `torch_geometric_temporal`, `torch_scatter` a `torch_sparse` sú odinštalované.
+- Prečo: vypnutie Smart App Control je bezpečnostný zásah do systému, ktorý sa nedá ľahko vrátiť; ručná implementácia je krátka a overiteľná (samotest `python src/gconvgru.py`).
+- Dopad: `check_env.py --role B` hlási FAIL v teste GConvGRU (importuje `torch_geometric_temporal`) – nahlásené A s návrhom testovať zálohu `src/gconvgru.py`. A pripína iba `torch_geometric==2.8.1` (inštalácia `pip install torch_geometric==2.8.1`, bez ďalších balíkov). `spatial_op` v `best_config.json` = "ChebConv".
+- Na obhajobu: architektúra je rovnaká ako v knižnici, iba bez závislosti na `torch_sparse`.
+
+### [Rozhodnutie] Architektúra GConvGRU a príprava dát
+- Dátum, autor: 2026-12-06, B
+- Čo: vstup [batch, 12, 6, F], 12 časových krokov s prenášaným skrytým stavom, 1–2 vrstvy GConvGRU nad sebou, dropout medzi vrstvami a pred hlavou, posledný skrytý stav → `Linear(hidden → 1)` pre každý uzol → [batch, 6]. Dávka = disjunktný graf s batch × 6 uzlami (edge_index posunutý o 6 pre každú vzorku). Graf (edge_index, edge_weight) z `meta.json`. Cieľ sa normalizuje z train časti iba z hodín s y_mask = 1 (mean 13,40, std 26,33 min, rovnako ako C), loss = maskovaný L1 na normalizovanom y, val MAE a predikcie v minútach, bez orezania predikcií.
+- Prečo / dôkaz: prompt B, body 1–3. Samotest `python src/gconvgru.py`: tvary a backward pre 18 kombinácií hidden × K × vrstvy, maska (cieľ s y_mask = 0 nemení loss), dosah K (1 krok, zmena na ORD: K = 1 iba ORD, K = 2 ORD + DTW, K = 3 ORD + DTW + CLE), nezávislosť vzoriek v dávke, preučenie 16 okien (L1 0,849 → 0,019).
+- Kontrola úniku: cieľová hodina s = t+1 leží v danej časti, okno s−12..s−1 smie siahať do predchádzajúcej (pravidlo 6); okná train/val/test = 6115/1313/1314. Normalizácia y aj X iba z train. Test sa predikoval raz, po výbere podľa val.
+
+### [Rozhodnutie] Ladenie: 20 zo 72 kombinácií náhodne, najlepšia #12 (K = 1)
+- Dátum, autor: 2026-12-06, B
+- Čo: mriežka z promptu (hidden {32, 64, 128} × K {1, 2, 3} × vrstvy {1, 2} × lr {1e-3, 5e-4} × dropout {0, 0,2}) má 72 kombinácií, limit je 20 (pravidlo 11) → náhodný výber 20 bez opakovania, `random.Random(42)`. Pevne rovnako ako C (férové porovnanie): Adam, batch 64, najviac 100 epôch, early stopping na val MAE (y_mask = 1), patience 10, seed 42. Výber iba podľa val MAE.
+- Výsledok: najlepšia #12 – hidden 32, K 1, 2 vrstvy, lr 1e-3, dropout 0,2; 10 881 parametrov; val MAE 6,250 min (najlepšia epocha 32, spolu 42 = `epochs_trained`). Všetkých 20 konfigurácií má val MAE 6,25–6,59 min. Podľa K: K = 1 (7 konfigurácií) najlepšia 6,250 / priemer 6,294, K = 2 (8) 6,367 / 6,441, K = 3 (5) 6,389 / 6,453. Tabuľka `results/gconvgru_tuning.csv`, krivky `results/gconvgru_history.csv` a `results/gconvgru_training_curves.png`, log `results/gconvgru_train_log.txt`.
+- Test (raz, y_mask = 1, n = 5855): MAE 7,39 / RMSE 15,69 / ME −2,78 min (ConvLSTM 7,27 / 15,46 / −2,57, persistence 9,91 / 18,98). Podľa počasia lepší ako ConvLSTM pri Hmla (6,47 vs 6,67) a Dazd_silny (12,20 vs 12,47), horší pri Sneh, Dazd_slaby a Bez_javov.
+
+### [Obmedzenie] Najlepší GConvGRU nepoužíva graf (K = 1)
+- Dátum, autor: 2026-12-06, B
+- Čo: ChebConv s K = 1 je iba lineárna transformácia vlastných príznakov uzla (T₀ = I), hrany ani ich váhy nepoužíva. Vybraný model je preto v praxi GRU pre každé letisko zvlášť so zdieľanými váhami; informáciu o susedoch má iba nepriamo (avg_arr_delay obsahuje prílety z iných letísk). Všetky konfigurácie s K = 2 a K = 3 mali horšie val MAE.
+- Prečo akceptujeme: K = 1 je v mriežke z promptu a výber je iba podľa val (pravidlo 11); dodatočne vynútiť K ≥ 2 by bol výber podľa toho, čo chceme vidieť. Priestorová väzba v koridore PHL–LGA–BOS (zápis A) sa na val (13. 9. – 7. 11.) v presnosti neprejavila – meškanie je silne autokorelované a vlastná minulosť letiska ho vysvetľuje lepšie ako susedia.
+- Dopad: ablácia `gconvgru_noweights` (edge_weight = 1) sa nerobí – pri K = 1 by bola s rovnakým seedom identická s hlavným modelom. H1 (výhoda GConvGRU na PHL, LGA, BOS) teda netestuje prínos grafu, ale rozdiel GRU bez priestoru vs ConvLSTM s kernelom cez susedov. Dosah K na ceste so 6 uzlami: K = 3 by v jednom kroku videl dvoch susedov, cez 12 krokov rekurencie celú trasu.
+- GRU vs LSTM: GConvGRU má GRU bunku (2 brány), ConvLSTM LSTM (3 brány + pamäťová bunka); rozdiel 0,12 min v teste nemožno pripísať iba priestorovej reprezentácii (zápis A *Modely sa líšia nielen priestorom, ale aj rekurentnou bunkou*).
+- Na obhajobu: „V našom ladení graf nepomohol – najlepší GConvGRU má K = 1. Meškanie hodinu dopredu určuje hlavne vlastná história letiska; susedné letiská pridávajú na val dátach skôr šum. Je to výsledok, nie chyba – výber sme robili iba podľa val."
+
+### [Rozhodnutie] Ablácia bez počasia: rovnaké hyperparametre, počasie neprinieslo zlepšenie
+- Dátum, autor: 2026-12-06, B
+- Čo: `python src/train_gconvgru.py --no-weather` – bez `config.WEATHER_FEATURES` (F = 7), s hyperparametrami hlavného modelu (bez nového ladenia), → `results/pred_gconvgru_noweather_h1.csv`, `model` = `gconvgru_noweather`, súhrn `results/gconvgru_noweather_summary.json`, log `results/gconvgru_noweather_log.txt`.
+- Výsledok: val MAE 6,240 min (hlavný 6,250). Test, y_mask = 1, n = 5855: MAE 7,37 vs 7,39 min (hlavný model), RMSE 15,76 vs 15,69, ME −2,81 vs −2,78. Podľa počasia: bez počasia je horšia iba pri Sneh (12,40 vs 12,18, n = 391), mierne lepšia pri Hmla (6,44 vs 6,47), Dazd_silny (12,07 vs 12,20), Dazd_slaby (8,54 vs 8,68) a Bez_javov (6,70 vs 6,72). Štatistickú významnosť (bootstrap po dňoch) počíta notebook 03.
+- Na obhajobu: rovnaký záver ako pri ConvLSTM (zápis C) – meteorologické príznaky celkovo nepomáhajú, náznak prínosu je iba pri snehu. Vplyv počasia je z veľkej časti už v meškaní predchádzajúcich hodín. Výsledky sú z jedného behu (seed 42), rozdiely v stotinách minúty sú v rozsahu náhody.
+
+### [Rozhodnutie] Odchýlky od pravidiel a promptu
+- Dátum, autor: 2026-12-06, B
+- Čo: od pravidiel žiadne. Od promptu: GConvGRU cez ChebConv namiesto `torch_geometric_temporal` (záložný postup z promptu, zápis vyššie) a bez ablácie `noweights` (zápis *Najlepší GConvGRU nepoužíva graf*). Doplnené to, čo prompt nešpecifikuje, rovnako ako C: náhodný výber 20 konfigurácií (seed 42), batch 64, max 100 epôch, ablácia s hyperparametrami hlavného modelu. `python src/evaluate.py --baselines` som overil nad kópiou `results/pred_*.csv` mimo repa, aby sa neprepísali súbory A (`results/eval/`, baselines); prešiel bez chyby a baselines sedia so zápisom A (persistence 9,91, hourmean 13,81). Váhy `results/gconvgru_best.pt` nie sú v gite.
+
 ---
 
 ## C – ConvLSTM
