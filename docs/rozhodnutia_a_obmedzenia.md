@@ -273,6 +273,12 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Prečo: bez toho by Codex u B nepoznal spoločné pravidlá (uzly, maska, formát predikcií, git, zápisník). Výnimka zo zmrazenia infraštruktúry, schválená osobou A; pravidlá sa nemenia, ostávajú iba v `CLAUDE.md`.
 - Dopad: B dostane `AGENTS.md` pri `git merge origin/main`.
 
+### [Rozhodnutie] torch_geometric 2.8.1 pripnutý, záloha GConvGRU v check_env, torch pre RTX 50xx iba cpu
+- Dátum, autor: 2026-12-07, A
+- Čo: v `requirements.txt` je pripnutý `torch_geometric==2.8.1` (nahlásil B; inštalácia `pip install torch_geometric==2.8.1`, torch ostáva 2.5.1); `torch_geometric_temporal` sa nepoužíva (zápis B *GConvGRU ručne cez ChebConv*), v `requirements.txt` je pri ňom poznámka. `requirements-lock.txt` je pregenerovaný z `.venv` A (pribudlo 10 balíkov: PyG a jeho závislosti, torch a numpy bez zmeny). `check_env.py --role B` testuje GConvGRU najprv cez `torch_geometric_temporal`, inak cez zálohu `src/gconvgru.py` (ChebConv); chýbajúci `torch_geometric_temporal` je pri funkčnej zálohe iba INFO. Pri builde torch, pre ktorý torch 2.5.1 neexistuje (napr. `cu128` pri RTX 50xx), navrhuje `--index-url …/whl/cpu` a PyG index `torch-2.5.0+cpu`.
+- Prečo: dohodnutá výnimka zo zmrazenia (verzie od B) a požiadavky B schválené A: bez zálohy by `check_env` hlásil B stále FAIL, a návrh `torch==2.5.1 …/cu128` neexistuje (B aj C trénujú na `2.5.1+cpu`).
+- Dopad: `torch_geometric` je v `requirements.txt` pre všetkých (pravidlo 13) – C a A ho doinštalujú cez `pip install -r requirements.txt` (čistý Python, bez natívnych knižníc). Overené: skutočné prostredie A (rola A, B, C), simulácia torch `2.7.0+cu128` a chýbajúceho PyG; každý balík sa vo výpise objaví raz.
+
 ---
 
 ## B – GConvGRU
