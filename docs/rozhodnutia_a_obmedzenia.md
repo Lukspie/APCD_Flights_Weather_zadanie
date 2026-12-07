@@ -302,6 +302,13 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Prečo: projekt potrebuje dokončiť abláciu `gconvgru_k3` a prípadné opravy GConvGRU a nikto iný ich nemôže robiť.
 - Dopad: kód B sa nemení; doplnky (napr. ablácia) A píše do vlastných súborov, ktoré model a tréningovú logiku B iba importujú.
 
+### [Rozhodnutie] Ablácia gconvgru_k3 stanovená pred výsledkom
+- Dátum, autor: 2026-12-07, A
+- Čo: najlepšia konfigurácia B #12 (hidden 32, 2 vrstvy, lr 1e-3, dropout 0,2) s vynúteným K = 3, ostatné rovnaké ako u B (Adam, batch 64, najviac 100 epôch, early stopping na val MAE s y_mask = 1, patience 10, maskovaný L1), seed 42, CPU ako u B. Výstup `results/pred_gconvgru_k3_h1.csv`, `model` = `gconvgru_k3` (pravidlo 12), bez `best_config.json`.
+- Prečo: slúži iba na odpoveď, či graf pomáha na teste (najlepší GConvGRU má K = 1 a graf nepoužíva, zápis *Vyhodnotenie hypotéz H1–H3*), nie na výber modelu – hlavný model ostáva `gconvgru` (K = 1, výber podľa val). Výsledok zapíšeme bez ohľadu na smer.
+- Vyhodnotenie (stanovené vopred): rozdiel MAE `gconvgru_k3` − `gconvgru` (y_mask = 1) celkovo, podľa počasia a pre východ (PHL, LGA, BOS) a západ (ORD, DTW, CLE), s 95 % intervalom z bootstrapu po dňoch. Rozdiel < 0 znamená, že graf na teste pomáha.
+- Kontrola zopakovateľnosti pred abláciou: konfigurácia #12 s K = 1 na CPU so seed 42 musí dať val MAE ≈ 6,250 a test MAE ≈ 7,39 (rozdiel do ~0,05 min); inak sa ablácia nespustí a rozdiel sa najprv vysvetlí. Pokusný beh s K = 1 sa do `results/` neukladá.
+
 ---
 
 ## B – GConvGRU

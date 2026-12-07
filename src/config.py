@@ -138,6 +138,7 @@ def pred_path(model: str, horizon: int = 1) -> Path:
 MAIN_MODELS = ["gconvgru", "convlstm"]
 BASELINE_MODELS = ["persistence", "hourmean"]
 ABLATION_PARENT = {"gconvgru_noweather": "gconvgru", "gconvgru_noweights": "gconvgru",
+                   "gconvgru_k3": "gconvgru",   # predregistrovaná ablácia A (zápisník), #12 s K = 3
                    "convlstm_noweather": "convlstm"}
 
 
