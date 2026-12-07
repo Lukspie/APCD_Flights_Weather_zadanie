@@ -34,6 +34,7 @@ MAIN_MODELS = C.MAIN_MODELS   # H1 a tabuľka architektúr iba pre tieto (pravid
 # ablácie (pravidlo 12): rovnaká farba ako hlavný model, svetlejšia a šrafovaná, poradie hneď za hlavným modelom
 ABLATIONS = {"gconvgru_noweather": ("GConvGRU bez počasia", "gconvgru", "//"),
              "gconvgru_noweights": ("GConvGRU bez váh hrán", "gconvgru", "xx"),
+             "gconvgru_k3": ("GConvGRU s K = 3", "gconvgru", ".."),
              "convlstm_noweather": ("ConvLSTM bez počasia", "convlstm", "//")}
 assert {a: p for a, (_, p, _) in ABLATIONS.items()} == C.ABLATION_PARENT, "ABLATIONS nesedí s config.ABLATION_PARENT"
 EXTRA_COLORS = ["#1baf7a", "#eda100", "#e87ba4", "#4a3aa7"]   # iné, nedohodnuté modely
