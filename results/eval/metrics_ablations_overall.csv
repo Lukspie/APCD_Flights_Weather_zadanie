@@ -1,0 +1,5 @@
+ablacia,model,n,MAE,RMSE,ME
+convlstm_noweather,convlstm,5855.0,7.272,15.456,-2.568
+convlstm_noweather,convlstm_noweather,5855.0,7.226,15.431,-2.755
+gconvgru_noweather,gconvgru,5855.0,7.387,15.692,-2.776
+gconvgru_noweather,gconvgru_noweather,5855.0,7.367,15.756,-2.81
