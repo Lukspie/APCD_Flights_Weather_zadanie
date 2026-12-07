@@ -1,0 +1,8 @@
+skupina,hlavny_model,n,MAE_hlavny,MAE_ablacia,rozdiel,ci_low,ci_high
+spolu,gconvgru,5855,7.3867,7.5927,0.206,0.0921,0.3671
+Ine,gconvgru,6,11.0221,7.353,-3.6692,-14.5209,2.3139
+Sneh,gconvgru,391,12.1769,13.2806,1.1036,0.3047,2.1944
+Hmla,gconvgru,256,6.4718,6.8645,0.3927,-0.0771,0.7977
+Dazd_silny,gconvgru,144,12.1992,12.2166,0.0175,-0.9844,0.9815
+Dazd_slaby,gconvgru,524,8.6816,8.6889,0.0073,-0.4737,0.4995
+Bez_javov,gconvgru,4534,6.718,6.8701,0.1522,0.0418,0.2943

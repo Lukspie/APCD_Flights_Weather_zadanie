@@ -1,0 +1,3 @@
+torch 2.5.1+cu121, CPU, 8 vlákien, seed 42, dáta v1
+ablácia #12, K = 3: best val MAE 6.490 min (epocha 30, spolu 40), 979 s
+hotovo: pred_gconvgru_k3_h1.csv, val MAE 6.4903 (K = 1: 6.2496), test MAE 7.5927 (K = 1: 7.3867)

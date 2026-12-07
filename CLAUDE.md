@@ -14,7 +14,7 @@ na vybraných dátach. Modely: GConvGRU a ConvLSTM.
 ## Tím a vetvy
 | Osoba | Úloha | Vetva | Smie zapisovať |
 | --- | --- | --- | --- |
-| A | dáta, analýza vplyvu počasia, vyhodnotenie | `data-analysis` | `data/processed/`, `src/config.py`, `src/check_processed.py`, `src/check_env.py`, `src/prepare_data.py`, `src/evaluate.py`, `src/weather_analysis.py`, `src/model_comparison.py`, `notebooks/01_*`, `notebooks/02_*`, `notebooks/03_*`, `results/figures/`, `results/eda/`, `results/eval/`, `results/pred_persistence_*`, `results/pred_hourmean_*`, `CLAUDE.md`, `prompts/`, `README.md`, `AGENTS.md`, `requirements.txt`, `requirements-lock.txt`; od 2026-12-07 aj súbory B (riadok B) |
+| A | dáta, analýza vplyvu počasia, vyhodnotenie | `data-analysis` | `data/processed/`, `src/config.py`, `src/check_processed.py`, `src/check_env.py`, `src/prepare_data.py`, `src/evaluate.py`, `src/weather_analysis.py`, `src/model_comparison.py`, `src/ablation_gconvgru_k3.py`, `notebooks/01_*`, `notebooks/02_*`, `notebooks/03_*`, `results/figures/`, `results/eda/`, `results/eval/`, `results/pred_persistence_*`, `results/pred_hourmean_*`, `CLAUDE.md`, `prompts/`, `README.md`, `AGENTS.md`, `requirements.txt`, `requirements-lock.txt`; od 2026-12-07 aj súbory B (riadok B) |
 | B | GConvGRU | `gconvgru` | `src/gconvgru.py`, `src/train_gconvgru.py`, `results/pred_gconvgru_*.csv`, `results/gconvgru_*` – **od 2026-12-07 ich preberá A** (B už na projekte nepracuje; zápisník *A preberá časť B*) |
 | C | ConvLSTM | `convlstm` | `src/convlstm.py`, `src/train_convlstm.py`, `results/pred_convlstm_*.csv`, `results/convlstm_*` |
 

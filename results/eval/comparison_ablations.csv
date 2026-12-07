@@ -6,6 +6,13 @@ gconvgru_noweather,Hmla,gconvgru,256,6.4718,6.4436,-0.0282,-0.3952,0.342
 gconvgru_noweather,Dazd_silny,gconvgru,144,12.1992,12.0646,-0.1346,-0.6949,0.3918
 gconvgru_noweather,Dazd_slaby,gconvgru,524,8.6816,8.5421,-0.1395,-0.3656,0.0965
 gconvgru_noweather,Bez_javov,gconvgru,4534,6.718,6.699,-0.019,-0.0751,0.0307
+gconvgru_k3,spolu,gconvgru,5855,7.3867,7.5927,0.206,0.0921,0.3671
+gconvgru_k3,Ine,gconvgru,6,11.0221,7.353,-3.6692,-14.5209,2.3139
+gconvgru_k3,Sneh,gconvgru,391,12.1769,13.2806,1.1036,0.3047,2.1944
+gconvgru_k3,Hmla,gconvgru,256,6.4718,6.8645,0.3927,-0.0771,0.7977
+gconvgru_k3,Dazd_silny,gconvgru,144,12.1992,12.2166,0.0175,-0.9844,0.9815
+gconvgru_k3,Dazd_slaby,gconvgru,524,8.6816,8.6889,0.0073,-0.4737,0.4995
+gconvgru_k3,Bez_javov,gconvgru,4534,6.718,6.8701,0.1522,0.0418,0.2943
 convlstm_noweather,spolu,convlstm,5855,7.2716,7.2261,-0.0455,-0.1093,0.021
 convlstm_noweather,Ine,convlstm,6,10.0172,6.9797,-3.0375,-8.9825,-0.304
 convlstm_noweather,Sneh,convlstm,391,11.8695,12.2398,0.3703,-0.1609,1.1514

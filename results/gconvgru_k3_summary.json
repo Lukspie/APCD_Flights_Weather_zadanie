@@ -1,0 +1,20 @@
+{
+  "hidden": 32,
+  "K": 3,
+  "layers": 2,
+  "lr": 0.001,
+  "dropout": 0.2,
+  "edge_weight": true,
+  "trainable_params": 31809,
+  "best_val_mae": 6.490312576293945,
+  "best_epoch": 30,
+  "epochs_trained": 40,
+  "test_mae": 7.592749570276121,
+  "reference": {
+    "gconvgru_val_mae": 6.249600410461426,
+    "gconvgru_test_mae": 7.386704837331784
+  },
+  "data_version": "v1",
+  "seed": 42,
+  "device": "cpu"
+}

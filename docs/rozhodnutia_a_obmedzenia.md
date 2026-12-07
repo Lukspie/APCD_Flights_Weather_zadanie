@@ -288,6 +288,7 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 ### [Rozhodnutie] Vyhodnotenie hypotéz H1–H3 (bez úpravy hypotéz)
 - Dátum, autor: 2026-12-07, A
 - H1 nepotvrdená: d = |e_ConvLSTM| − |e_GConvGRU| východ −0,08 [−0,17; 0,00], západ −0,15 [−0,32; −0,03], východ − západ +0,06 [−0,06; 0,22]. Najlepší GConvGRU má K = 1 (graf nepoužíva), takže porovnanie je ConvLSTM (vidí susedov) proti GRU bez susedov. Na val bol graf horší: K = 1 6,250, K = 2 6,367 (+0,118 pri rovnakých ostatných parametroch), K = 3 6,389.
+  Doplnené 2026-12-07 – graf na teste (predregistrovaná ablácia `gconvgru_k3`, #12 s K = 3): MAE k3 − K = 1 celkovo +0,21 [+0,09; +0,37] min (7,59 vs 7,39), východ +0,06 [−0,06; +0,19], západ +0,36 [+0,15; +0,70], východ − západ −0,30 [−0,70; −0,02]. Graf na teste nepomáha ani na východe; menej škodí v koridore PHL–LGA–BOS, kde je priestorová väzba silná (notebook 02, časť 5).
 - H2 nepotvrdená (relatívne zlepšenie oproti persistence, metrika z notebooku 03): Sneh 19,1 % / 21,1 %, Dazd_silny 27,1 % / 25,5 %, Bez_javov 26,8 % / 28,0 % (GConvGRU / ConvLSTM). Doplnkovo v minútach je zlepšenie najväčšie pri Dazd_silny (4,5 / 4,3 min).
 - H3 čiastočne: hourmean ME +3,16 (potvrdené); modely ME −2,78 / −2,57 – opačné znamienko, vysvetlené L1 (zápis vyššie).
 - Ďalej: GConvGRU 7,39 vs ConvLSTM 7,27 min, Wilcoxon významný iba pri Bez_javov (p = 0,011); ablácie bez počasia bez významného rozdielu, náznak prínosu počasia iba pri snehu.
@@ -308,6 +309,14 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Prečo: slúži iba na odpoveď, či graf pomáha na teste (najlepší GConvGRU má K = 1 a graf nepoužíva, zápis *Vyhodnotenie hypotéz H1–H3*), nie na výber modelu – hlavný model ostáva `gconvgru` (K = 1, výber podľa val). Výsledok zapíšeme bez ohľadu na smer.
 - Vyhodnotenie (stanovené vopred): rozdiel MAE `gconvgru_k3` − `gconvgru` (y_mask = 1) celkovo, podľa počasia a pre východ (PHL, LGA, BOS) a západ (ORD, DTW, CLE), s 95 % intervalom z bootstrapu po dňoch. Rozdiel < 0 znamená, že graf na teste pomáha.
 - Kontrola zopakovateľnosti pred abláciou: konfigurácia #12 s K = 1 na CPU so seed 42 musí dať val MAE ≈ 6,250 a test MAE ≈ 7,39 (rozdiel do ~0,05 min); inak sa ablácia nespustí a rozdiel sa najprv vysvetlí. Pokusný beh s K = 1 sa do `results/` neukladá.
+
+### [Rozhodnutie] Výsledok ablácie gconvgru_k3: graf na teste nepomáha
+- Dátum, autor: 2026-12-07, A
+- Kontrola zopakovateľnosti: #12 s K = 1 na CPU (torch 2.5.1, seed 42) dal val MAE 6,2496 a test MAE 7,3867 – zhoda s B na 4 desatinné miesta, predikcie identické s `pred_gconvgru_h1.csv` (max. rozdiel 0,0000 min). Ablácia sa preto spustila.
+- Výsledok (#12 s K = 3, 31 809 parametrov oproti 10 881, val MAE 6,490 oproti 6,250; test, y_mask = 1, n = 5855, rozdiel MAE `gconvgru_k3` − `gconvgru`, 95 % interval z bootstrapu po dňoch): celkovo +0,21 [+0,09; +0,37] min (7,59 vs 7,39); Sneh +1,10 [+0,31; +2,19], Hmla +0,39 [−0,08; +0,80], Dazd_silny +0,02 [−0,98; +0,98], Dazd_slaby +0,01 [−0,47; +0,50], Bez_javov +0,15 [+0,04; +0,29]; východ +0,06 [−0,06; +0,19], západ +0,36 [+0,15; +0,70], východ − západ −0,30 [−0,70; −0,02].
+- Záver: graf (ChebConv s K = 3, susedia do vzdialenosti 2) na teste nepomáha – model je celkovo významne horší, najviac pri snehu (ten je v teste hlavne na západe, zápis *Kategória Sneh v teste sú prevažne západné letiská*). Na východe je rozdiel nevýznamný a významne menší ako na západe, čo zodpovedá silnej priestorovej väzbe v koridore PHL–LGA–BOS (notebook 02, časť 5), no ani tam graf presnosť nezlepší. Výber K = 1 podľa val sa na teste potvrdil.
+- Na obhajobu: „Priestorovú informáciu sme otestovali vopred stanovenou abláciou: GConvGRU s K = 3 je na teste o 0,21 min horší. Meškanie o hodinu dopredu určuje hlavne vlastná história letiska; susedia pomáhajú najviac tam, kde je väzba silná (východ), ale ani tam nie významne.“ Ide o jeden beh so seed 42.
+- Súbory: `src/ablation_gconvgru_k3.py` (A, importuje model a tréning B, kód B bez zmeny; `--check`, `--report`), `results/pred_gconvgru_k3_h1.csv`, `results/gconvgru_k3_{history.csv,summary.json,log.txt}`, `results/eval/comparison_gconvgru_k3_{weather,region}.csv`, notebook 03 (časť 8, graf `03_ablations.png`).
 
 ---
 
