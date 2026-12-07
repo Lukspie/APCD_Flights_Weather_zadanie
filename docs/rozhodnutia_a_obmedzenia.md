@@ -22,7 +22,7 @@ alebo v commitoch a bude to treba vysvetliť v správe alebo na obhajobe:
 - Na obhajobu: čo povedať (ak sa to týka)
 ```
 
-`[typ]` je `Rozhodnutie`, `Obmedzenie` alebo `Otázka`.
+`[typ]` je `Rozhodnutie`, `Obmedzenie`, `Otázka` alebo `Nápad` (vylepšenie, ktoré sa zatiaľ nerobí – napr. pri zmrazenej infraštruktúre).
 
 Pred písaním správy a pred obhajobou prejdite súbor celý.
 
@@ -278,6 +278,23 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Čo: v `requirements.txt` je pripnutý `torch_geometric==2.8.1` (nahlásil B; inštalácia `pip install torch_geometric==2.8.1`, torch ostáva 2.5.1); `torch_geometric_temporal` sa nepoužíva (zápis B *GConvGRU ručne cez ChebConv*), v `requirements.txt` je pri ňom poznámka. `requirements-lock.txt` je pregenerovaný z `.venv` A (pribudlo 10 balíkov: PyG a jeho závislosti, torch a numpy bez zmeny). `check_env.py --role B` testuje GConvGRU najprv cez `torch_geometric_temporal`, inak cez zálohu `src/gconvgru.py` (ChebConv); chýbajúci `torch_geometric_temporal` je pri funkčnej zálohe iba INFO. Pri builde torch, pre ktorý torch 2.5.1 neexistuje (napr. `cu128` pri RTX 50xx), navrhuje `--index-url …/whl/cpu` a PyG index `torch-2.5.0+cpu`.
 - Prečo: dohodnutá výnimka zo zmrazenia (verzie od B) a požiadavky B schválené A: bez zálohy by `check_env` hlásil B stále FAIL, a návrh `torch==2.5.1 …/cu128` neexistuje (B aj C trénujú na `2.5.1+cpu`).
 - Dopad: `torch_geometric` je v `requirements.txt` pre všetkých (pravidlo 13) – C a A ho doinštalujú cez `pip install -r requirements.txt` (čistý Python, bez natívnych knižníc). Overené: skutočné prostredie A (rola A, B, C), simulácia torch `2.7.0+cu128` a chýbajúceho PyG; každý balík sa vo výpise objaví raz.
+
+### [Obmedzenie] Záporné ME modelov: L1 loss odhaduje podmienený medián
+- Dátum, autor: 2026-12-07, A
+- Čo: oba modely sa učia s L1 loss, ktorá odhaduje podmienený medián, nie priemer. Meškania sú silne zošikmené doprava (test, y_mask = 1: priemer 10,18, medián 3,88 min, medián − priemer −6,29, šikmosť 5,3; train −7,86), preto modely majú záporné ME nezávisle od posunu úrovne medzi train a test.
+- Dôkaz: medián chyby GConvGRU −0,20 / ConvLSTM +0,09 min, podhodnotených 51 % / 49 %, ale ME −2,78 / −2,57 min. Posun úrovne (train 13,40 → test 10,18) by ME tlačil kladne – tak je to pri hourmean (priemer z train): ME +3,16, medián chyby +6,80, nadhodnotených 74 %.
+- Na obhajobu: pre L1 je MAE (pravidlo 9) správna metrika; záporné ME je dôsledok voľby loss, nie chyba modelu. Nevychýlený priemer by dala MSE loss, za cenu horšieho MAE a citlivosti na extrémy.
+
+### [Rozhodnutie] Vyhodnotenie hypotéz H1–H3 (bez úpravy hypotéz)
+- Dátum, autor: 2026-12-07, A
+- H1 nepotvrdená: d = |e_ConvLSTM| − |e_GConvGRU| východ −0,08 [−0,17; 0,00], západ −0,15 [−0,32; −0,03], východ − západ +0,06 [−0,06; 0,22]. Najlepší GConvGRU má K = 1 (graf nepoužíva), takže porovnanie je ConvLSTM (vidí susedov) proti GRU bez susedov. Na val bol graf horší: K = 1 6,250, K = 2 6,367 (+0,118 pri rovnakých ostatných parametroch), K = 3 6,389.
+- H2 nepotvrdená (relatívne zlepšenie oproti persistence, metrika z notebooku 03): Sneh 19,1 % / 21,1 %, Dazd_silny 27,1 % / 25,5 %, Bez_javov 26,8 % / 28,0 % (GConvGRU / ConvLSTM). Doplnkovo v minútach je zlepšenie najväčšie pri Dazd_silny (4,5 / 4,3 min).
+- H3 čiastočne: hourmean ME +3,16 (potvrdené); modely ME −2,78 / −2,57 – opačné znamienko, vysvetlené L1 (zápis vyššie).
+- Ďalej: GConvGRU 7,39 vs ConvLSTM 7,27 min, Wilcoxon významný iba pri Bez_javov (p = 0,011); ablácie bez počasia bez významného rozdielu, náznak prínosu počasia iba pri snehu.
+
+### [Nápad] Graf ablácií: os x bez kategórie Iné
+- Dátum, autor: 2026-12-07, A
+- Čo: v `03_ablations.png` roztiahne os x interval kategórie Iné (n = 6) a ostatné kategórie sú stlačené. Os x určiť podľa ostatných kategórií (ako v `03_mae_by_weather.png`). Infraštruktúra je zmrazená – iba nápad.
 
 ---
 
