@@ -36,6 +36,13 @@ import config as C
 
 ROLE_BRANCH = {"A": "data-analysis", "B": "gconvgru", "C": "convlstm"}
 TORCH_INDEX = "https://download.pytorch.org/whl/cu121"  # cpu: .../whl/cpu
+TORCH_BUILDS = ("cu118", "cu121", "cu124", "cpu")   # buildy, v ktorých torch 2.5.1 existuje (cu128 nie – RTX 50xx)
+
+
+def torch_build(torch_version: str | None) -> str:
+    """CUDA build z nainštalovaného torch, ak preň existuje torch 2.5.1; inak cpu (napr. +cu128 pri RTX 50xx)."""
+    build = (torch_version or "").partition("+")[2]
+    return build if build in TORCH_BUILDS else "cpu"
 
 rows: list[tuple[str, str, str]] = []   # (status, čo, detail)
 commands: list[str] = []
@@ -91,13 +98,16 @@ def check_packages() -> None:
         have = installed_version(name)
         if have is None:
             add("CHÝBA", name, f"treba {want}")
+            hint = "   # nesmie zmeniť torch – najprv --dry-run (prompt B, krok 0)" if name in PYG_LIBS else ""
             commands.append(f"pip install torch=={want} --index-url {TORCH_INDEX}" if name == "torch"
-                            else f"pip install {name}=={want}")
+                            else f"pip install {name}=={want}{hint}")
         elif have.split("+")[0] != want.split("+")[0]:
             add("ZLÁ VERZIA", name, f"máš {have}, treba {want}")
             build = have.partition("+")[2]   # zachovať CUDA build, ktorý už máš (cu121 / cu124 / cpu)
-            index = f"https://download.pytorch.org/whl/{build}" if build else TORCH_INDEX
-            commands.append(f"pip install torch=={want} --index-url {index}" if name == "torch"
+            index = f"https://download.pytorch.org/whl/{torch_build(have)}" if build else TORCH_INDEX
+            note = (f"   # torch {want} nemá build {build} (napr. RTX 50xx) – iba cpu"
+                    if build and build not in TORCH_BUILDS else "")
+            commands.append(f"pip install torch=={want} --index-url {index}{note}" if name == "torch"
                             else f"pip install {name}=={want}")
         else:
             add("OK", name, have)
@@ -122,8 +132,24 @@ def pyg_wheel_index(torch_want: str | None, torch_have: str | None) -> str:
     """PyG wheel index pre verziu torch z requirements.txt a CUDA build nainštalovaného torch
     (napr. 2.5.1 + cu124 -> torch-2.5.0+cu124); bez buildu cpu."""
     base = (torch_want or torch_have or "2.5.1").split("+")[0]
-    build = (torch_have or "").partition("+")[2] or "cpu"
-    return f"https://data.pyg.org/whl/torch-{'.'.join(base.split('.')[:2])}.0+{build}.html"
+    return f"https://data.pyg.org/whl/torch-{'.'.join(base.split('.')[:2])}.0+{torch_build(torch_have)}.html"
+
+
+def gconvgru_fallback() -> str | None:
+    """Test záložného GConvGRU od B (src/gconvgru.py, ChebConv, prompt B krok 0); popis výsledku alebo None."""
+    try:
+        import torch
+        from gconvgru import GConvGRUCell
+        ei, ew = C.build_graph()
+        F = len(C.FEATURES)
+        cell = GConvGRUCell(F, 8, K=2)
+        h = None
+        x = torch.randn(C.N_NODES, F)
+        for _ in range(3):
+            h = cell(x, torch.tensor(ei), torch.tensor(ew, dtype=torch.float32), h)
+        return f"záloha src/gconvgru.py (ChebConv): forward 3 kroky, výstup {tuple(h.shape)}"
+    except Exception:
+        return None
 
 
 def check_role_B() -> None:
@@ -132,18 +158,24 @@ def check_role_B() -> None:
     index = pyg_wheel_index(torch_want, torch_have)
     no_torch_change = (f"nesmie zmeniť torch {torch_want}; ak by pip chcel torch meniť: --no-deps alebo -f {index}"
                        if torch_want else "")
+    fallback = gconvgru_fallback()
     for lib in PYG_LIBS:
         try:
             importlib.import_module(lib)
             have = installed_version(lib) or "?"
             want = pinned.get(lib)
-            if want and have.split("+")[0] != want:
-                add("ZLÁ VERZIA", lib, f"máš {have}, treba {want}")
-                commands.append(f"pip install {lib}=={want}")
+            if want:   # pripnutý balík: verziu už skontroloval check_packages (bez duplicitného riadku)
+                continue
             else:
                 note = "" if want else " – ešte nie je pripnutá, nahlás verziu A"
                 add("OK", lib, have + note)
         except Exception as e:  # ImportError aj chyby pri importe (nekompatibilné verzie)
+            if lib == "torch_geometric_temporal" and fallback:
+                add("INFO", lib, "nepoužíva sa – GConvGRU je v src/gconvgru.py cez ChebConv (záložný postup, "
+                                 "requirements.txt)")
+                continue
+            if lib in pinned:   # chýbajúci pripnutý balík už hlási check_packages (s upozornením na torch)
+                continue
             add("CHÝBA", lib, f"{type(e).__name__}: {str(e)[:120]}")
             if lib not in pinned:
                 commands.append(f"pip install {lib} --dry-run   # najprv plán: {no_torch_change}; "
@@ -158,8 +190,8 @@ def check_role_B() -> None:
         add("FAIL", "torch po inštalácii PyG",
             f"máš torch {torch_have}, requirements.txt má {torch_want} – inštalácia PyG pravdepodobne zmenila torch; "
             "vráť torch (príkaz nižšie) a PyG preinštaluj bez zmeny torch")
-        commands.append(f"pip install torch_geometric torch_geometric_temporal --no-deps   # po vrátení torch; "
-                        f"alebo -f {index}")
+        pyg = " ".join(f"{lib}=={pinned[lib]}" for lib in PYG_LIBS if lib in pinned) or " ".join(PYG_LIBS)
+        commands.append(f"pip install {pyg} --no-deps   # po vrátení torch; alebo -f {index}")
     else:   # pri inom torch verzie PyG neplatia – PRIPOMIENKA až po oprave
         # riadky na pripnutie: nainštalované, ale v requirements.txt ešte nepripnuté balíky PyG
         for lib in PYG_LIBS + PYG_EXTRA:
@@ -178,8 +210,11 @@ def check_role_B() -> None:
         x = torch.randn(C.N_NODES, F)
         for _ in range(3):
             h = cell(x, torch.tensor(ei), torch.tensor(ew, dtype=torch.float32), h)
-        add("OK", "test GConvGRU", f"forward 3 kroky, výstup {tuple(h.shape)}")
+        add("OK", "test GConvGRU", f"torch_geometric_temporal: forward 3 kroky, výstup {tuple(h.shape)}")
     except Exception as e:
+        if fallback:
+            add("OK", "test GConvGRU", fallback)
+            return
         add("FAIL", "test GConvGRU", f"{type(e).__name__}: {str(e)[:120]}")
         rows.append(("INFO", "záloha", "ak torch_geometric_temporal nepôjde, GConvGRU sa dá napísať ručne "
                                        "cez torch_geometric.nn.ChebConv (prompt B, záložný postup)"))

@@ -24,7 +24,9 @@ ipykernel==7.4.0             # kernel z .venv pre Jupyter a VS Code
 #   pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
 torch==2.5.1
 
-# --- doplní A po nahlásení od B ---------------------------------------------------
-# B nainštaluje verzie kompatibilné s torch 2.5.1, nahlási ich A a A ich tu pripne.
-# torch_geometric==
-# torch_geometric_temporal==
+# --- PyG (B, GConvGRU) – nahlásené B, pripnuté A -------------------------------------
+# Inštalácia bez zmeny torch: pip install torch_geometric==2.8.1 (bez ďalších balíkov).
+torch_geometric==2.8.1
+# torch_geometric_temporal sa nepoužíva: na Windows so Smart App Control nejde importovať (blokuje
+# nepodpísané torch_sparse/torch_scatter, WinError 4551). GConvGRU je v src/gconvgru.py cez
+# torch_geometric.nn.ChebConv (záložný postup z promptu B, zápisník sekcia B).
