@@ -296,6 +296,12 @@ Pred písaním správy a pred obhajobou prejdite súbor celý.
 - Dátum, autor: 2026-12-07, A
 - Čo: v `03_ablations.png` roztiahne os x interval kategórie Iné (n = 6) a ostatné kategórie sú stlačené. Os x určiť podľa ostatných kategórií (ako v `03_mae_by_weather.png`). Infraštruktúra je zmrazená – iba nápad.
 
+### [Rozhodnutie] A preberá časť B
+- Dátum, autor: 2026-12-07, A
+- Čo: B už na projekte nepracuje, jeho časť (GConvGRU) preberá A: súbory `src/gconvgru.py`, `src/train_gconvgru.py`, `results/pred_gconvgru_*` a `results/gconvgru_*` (tabuľka vlastníctva v `CLAUDE.md`). Hotová práca B (PR #13 – model, ladenie, predikcie, ablácia bez počasia, zápisy v sekcii B) sa nemení; sekciu B v zápisníku A nepíše, nové zápisy ku GConvGRU idú do sekcie A.
+- Prečo: projekt potrebuje dokončiť abláciu `gconvgru_k3` a prípadné opravy GConvGRU a nikto iný ich nemôže robiť.
+- Dopad: kód B sa nemení; doplnky (napr. ablácia) A píše do vlastných súborov, ktoré model a tréningovú logiku B iba importujú.
+
 ---
 
 ## B – GConvGRU
